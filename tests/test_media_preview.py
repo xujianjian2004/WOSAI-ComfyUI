@@ -20,6 +20,11 @@ try:
 except ImportError:  # Pillow 由 ComfyUI 运行环境提供，打包环境里未必装
     Image = None
 
+try:
+    import numpy as np
+except ImportError:  # 同上：真实落盘路径需要 numpy，缺失时跳过对应用例
+    np = None
+
 from wosai_core import media_preview
 
 
@@ -84,6 +89,43 @@ class StubTensor:
 
     def __iter__(self):
         return iter([self] * int(self.shape[0]))
+
+
+class ArrayTensor:
+    """Duck-typed IMAGE tensor backed by a real numpy array.
+
+    ``StubTensor`` 只能覆盖形状判断；落盘路径要真的调用 ``detach/cpu/float/numpy``，
+    才能验证「不同内容写不同文件」这一条契约。
+    """
+
+    def __init__(self, array):
+        self._array = array
+        self.shape = tuple(array.shape)
+
+    @property
+    def ndim(self):
+        return len(self.shape)
+
+    def detach(self):
+        return self
+
+    def cpu(self):
+        return self
+
+    def float(self):
+        return self
+
+    def numpy(self):
+        return self._array
+
+    def unsqueeze(self, _dim):
+        return ArrayTensor(self._array[None, ...])
+
+    def __getitem__(self, item):
+        return ArrayTensor(self._array[item])
+
+    def __iter__(self):
+        return iter(ArrayTensor(row) for row in self._array)
 
 
 class StubVideo:
@@ -314,6 +356,48 @@ class ImagePreviewTests(MediaPreviewTestCase):
             )
 
 
+@unittest.skipIf(np is None, "numpy is not installed in this environment")
+class ComparePreviewFileIsolationTests(MediaPreviewTestCase):
+    """预览副本必须按内容落盘：同名覆盖会让批次帧和并发节点互相串图。"""
+
+    def batch(self, *values):
+        frames = [np.full((4, 4, 3), value, dtype=np.float32) for value in values]
+        return ArrayTensor(np.stack(frames))
+
+    def pixels(self, filename):
+        path = self.folders.dirs["temp"] / filename
+        with Image.open(path) as image:
+            return image.convert("RGB").getpixel((1, 1))
+
+    def test_each_batch_frame_gets_its_own_file(self):
+        preview = media_preview.save_image_preview(self.batch(0.2, 0.5, 0.8), "a")
+        names = [item["filename"] for item in preview["batch"]]
+        self.assertEqual(len(set(names)), 3, "批次每帧必须各自落盘，否则只剩最后一帧")
+        self.assertEqual(preview["filename"], names[0])
+        self.assertEqual(
+            [self.pixels(name) for name in names],
+            [(51, 51, 51), (127, 127, 127), (204, 204, 204)],
+            "每帧内容必须与自身对应，不能都指向最后写入的那一帧",
+        )
+
+    def test_two_nodes_on_the_same_side_do_not_overwrite_each_other(self):
+        first = media_preview.save_image_preview(self.batch(0.2), "a")
+        second = media_preview.save_image_preview(self.batch(0.8), "a")
+        self.assertNotEqual(first["filename"], second["filename"], "同侧不同内容不能共用一个文件名")
+        self.assertEqual(self.pixels(first["filename"]), (51, 51, 51))
+        self.assertEqual(self.pixels(second["filename"]), (204, 204, 204))
+
+    def test_identical_content_reuses_one_file(self):
+        first = media_preview.save_image_preview(self.batch(0.4), "b")
+        second = media_preview.save_image_preview(self.batch(0.4), "b")
+        self.assertEqual(first["filename"], second["filename"], "同内容必须复用同一文件，长会话才不会膨胀")
+        self.assertEqual(len(self.temp_listing()), 1)
+
+    def test_no_staging_file_is_left_behind(self):
+        media_preview.save_image_preview(self.batch(0.6), "a")
+        self.assertEqual([item for item in self.temp_listing() if item.endswith(".tmp")], [])
+
+
 class VideoPreviewTests(MediaPreviewTestCase):
     def write_mp4(self, relative: str = "clip.mp4") -> Path:
         path = self.folders.dirs["output"] / relative
@@ -357,7 +441,7 @@ class VideoPreviewTests(MediaPreviewTestCase):
         self.assertEqual(preview["filename"].endswith(".mp4"), True)
         self.assertEqual(len(self.temp_listing()), 1)
 
-    def test_temp_copy_uses_fixed_name_and_prunes_stale_uuid_files(self):
+    def test_temp_copy_is_content_addressed_and_prunes_stale_files(self):
         temp = self.folders.dirs["temp"]
         stale = temp / "wosai_compare_b_deadbeef.mp4"
         stale.write_bytes(b"old")
@@ -370,9 +454,19 @@ class VideoPreviewTests(MediaPreviewTestCase):
         first = media_preview.save_video_preview(video, "b")
         second = media_preview.save_video_preview(video, "b")
 
-        self.assertEqual(first["filename"], "wosai_compare_b.mp4")
-        self.assertEqual(second["filename"], first["filename"])
-        self.assertEqual(self.temp_listing(), ["wosai_compare_b.mp4", recent.name])
+        self.assertNotEqual(first["filename"], "wosai_compare_b.mp4", "同侧多节点不能共用固定文件名")
+        self.assertEqual(second["filename"], first["filename"], "同一源必须复用同一副本")
+        self.assertEqual(self.temp_listing(), sorted([first["filename"], recent.name]))
+
+    def test_different_sources_never_share_a_copy_name(self):
+        first = media_preview.save_video_preview(
+            StubVideo(source=self.write_mp4("one.mp4"), trim=(1.0, 2.0)), "a"
+        )
+        second = media_preview.save_video_preview(
+            StubVideo(source=self.write_mp4("two.mp4"), trim=(1.0, 2.0)), "a"
+        )
+        self.assertNotEqual(first["filename"], second["filename"])
+        self.assertEqual(len(self.temp_listing()), 2)
 
     def test_unknown_trim_window_is_treated_as_trimmed(self):
         self.assertTrue(media_preview._has_active_trim(StubVideo(fail_trim=True)))

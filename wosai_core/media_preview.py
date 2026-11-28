@@ -28,8 +28,11 @@
 
 from __future__ import annotations
 
+import hashlib
+import io
 import os
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -86,24 +89,121 @@ def _temp_directory() -> Path | None:
         return None
 
 
-# 固定文件名覆盖写，避免长会话里每次比较都留下一个 UUID 文件；
-# 历史 UUID 文件和崩溃残留按 mtime 过期清理。
+# 预览副本按「内容摘要」命名：同一份内容复用同一个文件（长会话不膨胀），不同内容
+# 必定不同名——批次多帧、多个对比节点同侧并存都不会互相覆盖。
 _COMPARE_FILE_PREFIX = "wosai_compare_"
 _STALE_COMPARE_MAX_AGE = 24 * 60 * 60
+# 不断换图时仍有上界：超出保留最新的 N 个，避免 temp 目录无界增长。
+_COMPARE_FILE_MAX_COUNT = 1000
+_COMPARE_DIGEST_CHARS = 16
+
+
+def _compare_files(directory: Path) -> list[tuple[float, Path]]:
+    try:
+        entries = list(directory.glob(f"{_COMPARE_FILE_PREFIX}*"))
+    except OSError:
+        return []
+    files: list[tuple[float, Path]] = []
+    for entry in entries:
+        try:
+            if entry.is_file():
+                files.append((entry.stat().st_mtime, entry))
+        except OSError:
+            continue
+    return files
+
+
+def _unlink_quietly(path: Path) -> None:
+    try:
+        path.unlink()
+    except OSError:
+        pass
 
 
 def _prune_stale_compare_files(directory: Path) -> None:
     cutoff = time.time() - _STALE_COMPARE_MAX_AGE
+    survivors: list[tuple[float, Path]] = []
+    for mtime, entry in _compare_files(directory):
+        if mtime < cutoff:
+            _unlink_quietly(entry)
+        else:
+            survivors.append((mtime, entry))
+    overflow = len(survivors) - _COMPARE_FILE_MAX_COUNT
+    if overflow > 0:
+        survivors.sort()
+        for _mtime, entry in survivors[:overflow]:
+            _unlink_quietly(entry)
+
+
+# ── 内容摘要命名 ──
+
+
+def _digest_bytes(payload: bytes) -> str:
+    return hashlib.sha1(payload).hexdigest()[:_COMPARE_DIGEST_CHARS]
+
+
+def _digest_file(path: Path) -> str:
+    digest = hashlib.sha1()
+    with open(path, "rb") as reader:
+        for chunk in iter(lambda: reader.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()[:_COMPARE_DIGEST_CHARS]
+
+
+def _digest_source(path: Path) -> str:
+    """源文件身份摘要：路径 + 大小 + mtime，源被覆盖后自动换名。"""
+    stat = path.stat()
+    raw = f"{path.resolve()}|{stat.st_size}|{stat.st_mtime_ns}".encode("utf-8", "replace")
+    return _digest_bytes(raw)
+
+
+def _compare_filename(side: str, digest: str, suffix: str) -> str:
+    return f"{_COMPARE_FILE_PREFIX}{side}_{digest}{suffix}"
+
+
+def _staging_path(target: Path) -> Path:
+    return target.with_name(f"{target.name}.{uuid.uuid4().hex}.tmp")
+
+
+def _keep_alive(target: Path) -> None:
+    """命中同一内容时刷新 mtime，免得清理把仍在用的预览删掉。"""
     try:
-        entries = list(directory.glob(f"{_COMPARE_FILE_PREFIX}*"))
+        os.utime(target, None)
     except OSError:
+        pass
+
+
+def _publish_bytes(directory: Path, filename: str, payload: bytes) -> None:
+    """先写同目录临时文件再替换，避免 /view 读到写了一半的图。"""
+    target = directory / filename
+    try:
+        if target.is_file() and target.stat().st_size == len(payload):
+            _keep_alive(target)
+            return
+    except OSError:
+        pass
+    staging = _staging_path(target)
+    try:
+        with open(staging, "wb") as writer:
+            writer.write(payload)
+        os.replace(staging, target)
+    finally:
+        if staging.exists():
+            _unlink_quietly(staging)
+
+
+def _publish_copy(directory: Path, filename: str, source: Path) -> None:
+    target = directory / filename
+    if target.is_file():
+        _keep_alive(target)
         return
-    for entry in entries:
-        try:
-            if entry.is_file() and entry.stat().st_mtime < cutoff:
-                entry.unlink()
-        except OSError:
-            continue
+    staging = _staging_path(target)
+    try:
+        _copy_file(source, staging)
+        os.replace(staging, target)
+    finally:
+        if staging.exists():
+            _unlink_quietly(staging)
 
 
 # ── 类型判定 ──
@@ -309,8 +409,11 @@ def _write_image_file(tensor: Any, side: str) -> dict[str, Any] | None:
         frame = np.clip(frame * 255.0, 0.0, 255.0).astype(np.uint8)
         if frame.ndim == 3 and frame.shape[-1] == 1:
             frame = frame[..., 0]
-        filename = f"wosai_compare_{side}.png"
-        Image.fromarray(frame).save(directory / filename, compress_level=4)
+        buffer = io.BytesIO()
+        Image.fromarray(frame).save(buffer, format="PNG", compress_level=4)
+        payload = buffer.getvalue()
+        filename = _compare_filename(side, _digest_bytes(payload), ".png")
+        _publish_bytes(directory, filename, payload)
     except Exception:
         return None
     return {
@@ -467,18 +570,25 @@ def save_video_preview(value: Any, side: str) -> dict[str, Any]:
     if directory is None:
         return unknown_preview()
     _prune_stale_compare_files(directory)
-    filename = f"wosai_compare_{side}.mp4"
-    target = directory / filename
-    try:
-        if source is not None:
-            _copy_file(source, target)
-        else:
-            save_to = getattr(value, "save_to", None)
-            if not callable(save_to):
-                return unknown_preview()
-            _export_video(value, save_to, target)
-    except Exception:
-        return unknown_preview()
+    if source is not None:
+        try:
+            filename = _compare_filename(side, _digest_source(source), ".mp4")
+            _publish_copy(directory, filename, source)
+        except OSError:
+            return unknown_preview()
+    else:
+        save_to = getattr(value, "save_to", None)
+        if not callable(save_to):
+            return unknown_preview()
+        # 导出到临时名，算完摘要再换成内容名（导出前无法预知字节内容）。
+        staging = directory / f"{_COMPARE_FILE_PREFIX}{side}_{uuid.uuid4().hex}.mp4"
+        try:
+            _export_video(value, save_to, staging)
+            filename = _compare_filename(side, _digest_file(staging), ".mp4")
+            os.replace(staging, directory / filename)
+        except Exception:
+            _unlink_quietly(staging)
+            return unknown_preview()
     return {
         "kind": "video",
         "filename": filename,
