@@ -144,6 +144,30 @@ test("视图状态持久化到 node.properties 并可回读", () => {
     assert.equal(normalizeViewMode("auto"), "slide");
 });
 
+test("预览载荷跨节点重建存活：落盘读取 + 重建后回填", () => {
+    // 2026-11-28 缺陷：切换工作流标签会重建节点对象，载荷只存内存 ⇒ 图片全丢。
+    // 读写规则由 compare-payload-store.test.mjs 做行为验证，这里只锁接线：
+    assert.match(JS, /let payload = storedComparePayload\(node\) \?\? \{ a: null, b: null \};/);
+    assert.match(JS, /if \(!hasCompareMedia\(payload\)\) payload = storedComparePayload\(node\) \?\? payload;/);
+    assert.match(JS, /rememberComparePayload\(node, payload\);/);
+});
+
+test("重建后的自动刷新不会被 DOM 未挂载或创建时序吞掉", () => {
+    // 控件在 onConfigure 的 microtask 里才创建：afterGraphConfigured 同步调用会拿到
+    // undefined 的刷新函数，必须也顺延一拍。
+    const hook = JS.match(/const afterGraphConfigured = function \(\) \{[\s\S]*?\n {4}\};/);
+    assert.ok(hook, "afterGraphConfigured 钩子必须存在");
+    assert.match(hook[0], /queueMicrotask\(\(\) => this\.__wosaiCompareRefreshUpstream\?\.\(\)\);/);
+    // 上游预览图（LoadImage 的 imgs）要晚一帧才挂上，直读落空时要有限次重试。
+    assert.match(JS, /const UPSTREAM_RETRY_DELAYS = \[[^\]]+\];/);
+    const refresh = JS.match(/const refreshFromUpstream = async \(\) => \{[\s\S]*?\n {4}\};/);
+    assert.ok(refresh, "refreshFromUpstream 必须存在");
+    assert.match(refresh[0], /attempt >= UPSTREAM_RETRY_DELAYS\.length \|\| !hasLinkedInput\(\)/);
+    assert.match(refresh[0], /node\.__wosaiCompareRoot !== root/);
+    assert.doesNotMatch(refresh[0], /!root\.isConnected/,
+        "切标签时 DOM 尚未挂回文档，用 isConnected 会丢掉刷新");
+});
+
 test("视图按钮由 COMPARE_VIEW_MODES 驱动，且文案走静态 i18n key", () => {
     assert.match(JS, /for \(const mode of COMPARE_VIEW_MODES\)/);
     assert.match(JS, /button\.dataset\.view = mode;/);
@@ -549,7 +573,9 @@ test("同源兄弟执行也会带动预览刷新", () => {
 test("连线被连续改动时只落地最后一次解析结果", () => {
     assert.match(JS, /let upstreamToken = 0;/);
     assert.match(JS, /const token = \+\+upstreamToken;/);
-    assert.match(JS, /if \(token !== upstreamToken \|\| !root\.isConnected\) return;/);
+    // 判据是「节点还活着」而不是「DOM 挂在文档里」：切标签时 root 会先脱离文档，
+    // 用 isConnected 会把这次刷新整段丢掉（2026-11-28 丢图缺陷的一半原因）
+    assert.match(JS, /if \(token !== upstreamToken \|\| node\.__wosaiCompareRoot !== root\) return;/);
 });
 
 // ── 预览按 RGB 取图，与执行侧张量同源（2026-10-16）─────────────────────

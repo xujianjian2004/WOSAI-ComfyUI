@@ -1,6 +1,6 @@
 {
   "name": "WOSAI-ComfyUI",
-  "version": "2.1.2",
+  "version": "2.1.3",
   "description": "WOSAI-ComfyUI：可视化节点美化增强工具",
   "author": "穿山阅海",
   "license": "MIT",
@@ -29,7 +29,7 @@
     "web/selector.js?v=14",
     "web/common-color.js?v=17",
     "web/route-switch.js?v=3",
-    "web/media-tools.js?v=27",
+    "web/media-tools.js?v=31",
     "web/get-widget.js?v=8",
     "web/size-select.js?v=12",
     "web/preset-prompt.js?v=15",

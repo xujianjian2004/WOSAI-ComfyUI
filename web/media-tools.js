@@ -28,6 +28,10 @@ import {
     stageAspectRatio,
 } from "./shared/media-preview.js";
 import { getWOSAIVarNum } from "./shared/shared-utils.js";
+import {
+    rememberComparePayload,
+    storedComparePayload,
+} from "./shared/compare-payload-store.js";
 
 const PATCH_KEY = "__wosaiMediaToolsPatch";
 const POINTS_TYPE = "WOSAI_PointsEditor";
@@ -448,6 +452,9 @@ function createPointsEditor(node) {
     });
 }
 
+// 预览载荷要能跨「节点对象重建」存活：切换工作流标签、刷新页面都会重新 configure
+// 节点，内存里的 payload 归零，而图片文件仍在 temp 目录里。读写规则见
+// shared/compare-payload-store.js（只存文件名类字段，URL 重新拼）。
 function createImageCompare(node) {
     if (node.__wosaiCompareRoot) return;
     const controller = new AbortController();
@@ -590,7 +597,8 @@ function createImageCompare(node) {
     bottomBar.addEventListener("pointerleave", () => lockIdle(false), { signal });
 
     node.properties ??= {};
-    let payload = { a: null, b: null };
+    // 重建节点时先用上次落盘的载荷垫底，图片文件夹还在 temp 里就直接显示
+    let payload = storedComparePayload(node) ?? { a: null, b: null };
     let swapped = Boolean(node.properties.wosai_compare_swapped);
     const state = {
         aspectRatio: 16 / 9,
@@ -874,26 +882,46 @@ function createImageCompare(node) {
     // 每次解析都带一张号牌：连线可能被连续改动，只有最后一次的结果可以落地
     let upstreamToken = 0;
 
+    // 刚打开工作流时上游的预览图（LoadImage 的 imgs）要等一帧才挂上，此刻直读必然
+    // 落空。按固定间隔重试几次，避免「打开工作流得手动点一下才出图」；次数有限，
+    // 上游是纯计算节点且从未执行时不会无限重试。
+    const UPSTREAM_RETRY_DELAYS = [160, 400];
+    const hasLinkedInput = () => INPUT_SLOTS.some((name) => {
+        const index = inputSlotIndex(name);
+        const link = index < 0 ? null : node.inputs?.[index]?.link;
+        return link != null;
+    });
+
     const refreshFromUpstream = async () => {
         const token = ++upstreamToken;
-        const resolved = await Promise.all(INPUT_SLOTS.map(resolveSide));
-        // 解析期间节点可能已被删除，或者工作流又跑了一轮（后端载荷更权威）
-        if (token !== upstreamToken || !root.isConnected) return;
-        let next = { a: resolved[0] ?? payload.a, b: resolved[1] ?? payload.b };
-        // 自身载荷逐侧补空位：直读/兄弟已命中的侧不动（那是更新的数据），
-        // 空位才从本节点上次执行的载荷里补
-        const own = ownComparePayload();
-        if (own) next = { a: next.a ?? own.a, b: next.b ?? own.b };
-        if (!hasCompareMedia(next)) return;
-        // 只认「换了一张图」这一个变化：同一张图重复解析（拖线抖动、重复触发的
-        // 执行事件）不该反复重排尺寸
-        const unchanged = (next.a?.url ?? "") === (payload.a?.url ?? "")
-            && (next.b?.url ?? "") === (payload.b?.url ?? "");
-        if (unchanged) return;
-        payload = next;
-        // 与执行路径同源：图换了就把节点尺寸归一（含紧凑态第一次展开）
-        state.normalizeSizeOnLoad = true;
-        renderImages();
+        for (let attempt = 0; ; attempt += 1) {
+            const resolved = await Promise.all(INPUT_SLOTS.map(resolveSide));
+            // 解析期间节点可能已被删除（清理回调会摘掉 root 引用），或者工作流又跑了一轮。
+            // 这里只判「本节点仍然活着」：切标签时 DOM 可能还没挂回文档，此时把图写进
+            // root 仍然有效——重新挂载后就能看到，不能因为 isConnected 丢掉这次刷新。
+            if (token !== upstreamToken || node.__wosaiCompareRoot !== root) return;
+            let next = { a: resolved[0] ?? payload.a, b: resolved[1] ?? payload.b };
+            // 自身载荷逐侧补空位：直读/兄弟已命中的侧不动（那是更新的数据），
+            // 空位才从本节点上次执行的载荷里补
+            const own = ownComparePayload();
+            if (own) next = { a: next.a ?? own.a, b: next.b ?? own.b };
+            if (hasCompareMedia(next)) {
+                // 只认「换了一张图」这一个变化：同一张图重复解析（拖线抖动、重复触发的
+                // 执行事件）不该反复重排尺寸
+                const unchanged = (next.a?.url ?? "") === (payload.a?.url ?? "")
+                    && (next.b?.url ?? "") === (payload.b?.url ?? "");
+                if (unchanged) return;
+                payload = next;
+                rememberComparePayload(node, payload);
+                // 与执行路径同源：图换了就把节点尺寸归一（含紧凑态第一次展开）
+                state.normalizeSizeOnLoad = true;
+                renderImages();
+                return;
+            }
+            if (attempt >= UPSTREAM_RETRY_DELAYS.length || !hasLinkedInput()) return;
+            await new Promise((resolve) => setTimeout(resolve, UPSTREAM_RETRY_DELAYS[attempt]));
+            if (token !== upstreamToken) return;
+        }
     };
 
     /** 执行事件里的节点标识可能是定位符（`~root:4`），统一取最后一段再比对。 */
@@ -1024,12 +1052,15 @@ function createImageCompare(node) {
             a: nextPayload?.a ?? null,
             b: nextPayload?.b ?? null,
         };
+        rememberComparePayload(node, payload);
         state.normalizeSizeOnLoad ||= normalizeSize;
         renderImages();
     };
     node.__wosaiCompareSyncState = () => {
         swapped = Boolean(node.properties?.wosai_compare_swapped);
         state.viewMode = normalizeViewMode(node.properties?.wosai_compare_view);
+        // 重建节点时内存载荷是空的：用落盘载荷补回来，否则切标签就是一片空白
+        if (!hasCompareMedia(payload)) payload = storedComparePayload(node) ?? payload;
         commitLayout(state.aspectRatio);
         updateSplit();
         renderImages();
@@ -1130,9 +1161,13 @@ function patchNodeType(nodeType, nodeData) {
     // onConfigure 早于链接建立（LiteGraph 先建节点再连线），此时反查上游必然落空，
     // 所以「打开工作流后自动出图」挂在 onAfterGraphConfigured 上：它在整张图
     // （含全部 link）配置完成后才逐个节点回调。粘贴节点走的也是同一个钩子。
+    // ⚠️ DOM 控件在 onConfigure 的 microtask 里才创建，此处同步调用会拿到 undefined
+    // 的刷新函数（切标签回来图片就是空的），必须也顺延一拍。
     const afterGraphConfigured = function () {
         const result = originalAfterGraphConfigured?.apply(this, arguments);
-        if (nodeData.name === COMPARE_TYPE) this.__wosaiCompareRefreshUpstream?.();
+        if (nodeData.name === COMPARE_TYPE) {
+            queueMicrotask(() => this.__wosaiCompareRefreshUpstream?.());
+        }
         return result;
     };
     // 连线变动是「自动加载」的主入口：上游本来就有图时，接上线即出图，无需执行
