@@ -20,6 +20,17 @@ test("IgnoreGroups state recovers invalid workflow properties", () => {
     assert.deepEqual(state.activeSet, ["A", "B"]);
     assert.equal(state.sortOrder, "alphabet");
     assert.equal(state.scale, 5);
+    assert.equal(state.selectedGroups, null);
+});
+
+test("IgnoreGroups quick filter keeps an explicit empty selection distinct from default", () => {
+    assert.equal(readIgnoreGroupsState({}).selectedGroups, null);
+    assert.deepEqual(
+        readIgnoreGroupsState({ wosai_ig_selected_groups: ["A", 3, null, "A", "B"] }).selectedGroups,
+        ["A", "A", "B"],
+    );
+    assert.deepEqual(readIgnoreGroupsState({ wosai_ig_selected_groups: [] }).selectedGroups, []);
+    assert.equal(readIgnoreGroupsState({ wosai_ig_selected_groups: "A" }).selectedGroups, null);
 });
 
 test("IgnoreGroups defaults to alphabetical sorting for fresh nodes", () => {
@@ -44,11 +55,12 @@ test("IgnoreGroups state writer preserves unrelated node properties", () => {
         nameColor: null,
         disabled: true,
         sortOrder: "alphabet",
-        colorFilter: "none",
+        selectedGroups: ["A", "B"],
         scale: 2,
     });
     assert.equal(result, properties);
     assert.equal(result.userField, "keep");
     assert.equal(result.wosai_ig_mode, "always_one");
+    assert.deepEqual(result.wosai_ig_selected_groups, ["A", "B"]);
     assert.equal(result.wosai_ig_scale, 2);
 });

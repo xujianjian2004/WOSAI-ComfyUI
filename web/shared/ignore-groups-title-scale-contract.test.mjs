@@ -198,7 +198,10 @@ test("设置窗口随缩放比放大：内层承载 zoom，外层仅定位，且
         "必须按视口宽度夹取，避免高倍弹窗超出屏幕");
     assert.match(POPUP_SCALE_BODY, /window\.innerHeight\s*-\s*POPUP_VIEWPORT_MARGIN/,
         "必须按视口高度夹取");
-    assert.match(SOURCE, /zSlider\.addEventListener\(\s*"change",\s*applyPopupScale\s*\)/,
+    const changeIdx = SOURCE.indexOf('zSlider.addEventListener("change"');
+    assert.ok(changeIdx !== -1, "缩放比必须有 change 处理");
+    const changeTail = SOURCE.slice(changeIdx, changeIdx + 360);
+    assert.match(changeTail, /applyPopupScale\(\)/,
         "缩放比松手后必须重算弹窗缩放");
     assert.match(SOURCE, /body\.setAttribute\(\s*"data-theme"/, "主题切换必须作用在承载视觉样式的内层 body");
 });

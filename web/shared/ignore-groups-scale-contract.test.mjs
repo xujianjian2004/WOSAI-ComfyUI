@@ -61,3 +61,36 @@ test("_igEnsureMinimumSize 保持「只抬升、不收缩」的语义不变", ()
     assert.match(ENSURE_MIN_BODY, /Math\.max\(current\[1\]\s*\|\|\s*0,\s*minHeight\)/,
         "高度必须取 max(current, min)，即只抬升");
 });
+
+function extractSliderHandler(code, eventName) {
+    const marker = `zSlider.addEventListener("${eventName}", () => {`;
+    const start = code.indexOf(marker);
+    if (start === -1) return null;
+    const brace = code.indexOf("{", start);
+    let depth = 0;
+    for (let i = brace; i < code.length; i += 1) {
+        if (code[i] === "{") depth += 1;
+        else if (code[i] === "}") {
+            depth -= 1;
+            if (depth === 0) return code.slice(brace + 1, i);
+        }
+    }
+    return null;
+}
+
+const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+
+test("缩放比滑条拖动中不改尺寸，松手后一次性应用", () => {
+    const input = extractSliderHandler(SOURCE, "input");
+    const change = extractSliderHandler(SOURCE, "change");
+    assert.ok(input, "必须能抽取出 zSlider 的 input 处理");
+    assert.ok(change, "必须能抽取出 zSlider 的 change 处理");
+    const inputCode = stripComments(input);
+    assert.match(inputCode, /igScale\s*=\s*parseFloat/, "拖动中仍要更新档位变量");
+    assert.match(inputCode, /zVal\.textContent/, "拖动中仍要更新数值显示");
+    assert.doesNotMatch(inputCode, /_applyScale|applyPopupScale|\bsave\s*\(|style\.zoom|setSize/,
+        "拖动中禁止重排节点/重绘画布/持久化，否则节点会弹跳闪烁且滑条会跳走");
+    assert.match(change, /_applyScale\(\)/, "松手后必须应用节点缩放");
+    assert.match(change, /applyPopupScale\(\)/, "松手后必须应用弹窗缩放");
+    assert.match(change, /save\(\)/, "松手后必须持久化档位");
+});

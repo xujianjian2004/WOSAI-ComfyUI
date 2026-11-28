@@ -39,7 +39,7 @@ import {
    因此由 JS 自行确保样式表注入，避免 UI 渲染为无样式原生元素。 */
 (function ensureIgnoreGroupsCSS() {
     ensureWosaiStyles([
-        ["wosai-ignore-groups-css", new URL("./styles/ignore-groups.css?v=6", import.meta.url).href]
+        ["wosai-ignore-groups-css", new URL("./styles/ignore-groups.css?v=8", import.meta.url).href]
     ]);
 })();
 
@@ -97,7 +97,7 @@ function buildWosaiIgnoreGroupsUI(node) {
         nameColor,
         disabled: igDisable,
         sortOrder,
-        colorFilter,
+        selectedGroups,
         scale: igScale,
     } = initialState;
     let dirty         = true;
@@ -130,7 +130,7 @@ function buildWosaiIgnoreGroupsUI(node) {
             nameColor,
             disabled: igDisable,
             sortOrder,
-            colorFilter,
+            selectedGroups,
             scale: igScale,
         });
     }
@@ -144,7 +144,7 @@ function buildWosaiIgnoreGroupsUI(node) {
             nameColor,
             disabled: igDisable,
             sortOrder,
-            colorFilter,
+            selectedGroups,
             scale: igScale,
         } = readIgnoreGroupsState(node.properties));
         lastSig = "";
@@ -212,19 +212,25 @@ function buildWosaiIgnoreGroupsUI(node) {
         return tabH + tabsPadBot + rows * (rowH + rGap) - rGap + padBot;
     }
 
-    /* 缩放后节点尺寸 = （基准尺寸 + Nodes2.0 body padding 补偿）× 档位（≥1）。
+    /* 缩放后节点尺寸 = （基准尺寸 + DOM Widget 宿主内缩补偿）× 档位（≥1）。
        宽度：calcWidth() 已是与内容无关的常量 → 无状态、重建后必然复现同值。
        高度：calcHeight() 随可见编组数实时增长（见其定义）。
-       Nodes2.0 的 node-body 对 DOM Widget 有对称内边距，需在两轴各补 2×padding，
-       使内容不被挤压；padX/padY 均由 isNodes20Mode() 每次现算，同样无状态。
-       ——已彻底移除旧的 hostRightComp“只补右侧”运行时测量补偿：它是有状态变量，
+
+       ⚠️ 宿主内缩是「node.size − DOM Widget 实际可用宽」，实测经典模式 20、
+       Nodes 2.0 模式 12（两种前端对 widget 容器各有自己的盒模型内缩）。
+       旧实现用 isNodes20Mode() 判定后按 2×padding 补偿，但节点创建时 Vue
+       node-body 尚未挂载，判定必为 false ⇒ 补偿恒 0，contentEl 固定宽度
+       溢出宿主，表现为「胶囊贴边 / 超出节点卡片边界」。改为统一按两者较大值
+       补偿：常量、无状态、创建期也成立；两种模式均不溢出，余量由 CSS 居中吸收。
+
+       ——同样不恢复旧的 hostRightComp 运行时测量补偿：那是有状态变量，
          Fix node(recreate) 后归零且无人重算，正是右内边距丢失的根因。 */
+    const IG_WIDGET_HOST_INSET = 20;
     function scaledSize() {
         const s = (igScale && igScale > 0) ? igScale : 1;
-        const padX = isNodes20Mode() ? 2 * _igResolveLen("--ws-ig-node-body-padding-x") : 0;
         const padY = isNodes20Mode() ? 2 * _igResolveLen("--ws-ig-node-body-padding-y") : 0;
         return [
-            Math.round((calcWidth() + padX) * s),
+            Math.round((calcWidth() + IG_WIDGET_HOST_INSET) * s),
             Math.round((calcHeight() + padY) * s),
         ];
     }
@@ -241,6 +247,22 @@ function buildWosaiIgnoreGroupsUI(node) {
     let _igResizeObserver = null;
     let _igObservedHost = null;
     let _igConstraintQueued = false;
+
+    /* 尺寸硬约束（入口夹取）：LiteGraph 的 setSize 不读取 node.minSize，Vue 覆盖层
+       也有自己的宽度来源 ⇒ 只写 minSize 挡不住拖拽 / 工作流恢复把节点缩到内容宽度
+       以下，胶囊随即单侧溢出卡片边界（Nodes 2.0 尤其明显）。统一在 setSize 入口
+       按当前 scaledSize() 夹取；_igSetNodeSize 内部也走这里，且传值已达标，
+       不会与本包装互相放大。 */
+    const _origSetSizeFn = node.setSize;
+    if (typeof _origSetSizeFn === "function") {
+        node.setSize = function (size) {
+            const min = scaledSize();
+            return _origSetSizeFn.call(this, [
+                Math.max(Number(size?.[0]) || 0, min[0]),
+                Math.max(Number(size?.[1]) || 0, min[1]),
+            ]);
+        };
+    }
 
     function _igSetNodeSize(size) {
         const [width, height] = size;
@@ -365,11 +387,10 @@ function buildWosaiIgnoreGroupsUI(node) {
             const kw = filter.trim().toLowerCase();
             list = list.filter(g => g.title.toLowerCase().includes(kw));
         }
-        if (colorFilter && colorFilter !== "none") {
-            list = list.filter(g => {
-                if (colorFilter === "__transparent__") return !g.color;
-                return g.color && g.color.toLowerCase() === colorFilter.toLowerCase();
-            });
+        // 快速筛选：未勾选的编组完全不参与本节点的旁路/禁用与模式切换。
+        // null 表示从未筛选过（全选），空数组表示明确取消全部勾选。
+        if (selectedGroups !== null) {
+            list = list.filter(g => selectedGroups.includes(g.key));
         }
         // 默认按字母排序（sortOrder 由 readIgnoreGroupsState 归一化为二者之一）
         if (sortOrder === "position") {
@@ -1009,6 +1030,7 @@ function buildWosaiIgnoreGroupsUI(node) {
        设置弹窗
        ════════════════════════════════════════════════════════════════*/
     let _settingsCleanup = null;
+    let _updateQuickFilter = null;   // 设置弹窗打开时才存在；graph 变化由 refresh 驱动刷新
 
     function showSettings(x, y) {
         if (_settingsCleanup) { _settingsCleanup(); _settingsCleanup = null; }
@@ -1053,7 +1075,9 @@ function buildWosaiIgnoreGroupsUI(node) {
             fontSize: "var(--ws-text-base)",
         });
         pop.appendChild(body);
-        bindWheelToCanvas(pop);
+        // 弹窗内唯一可滚动区域是「选编组」勾选列表：让位给它的内部滚动，
+        // 其余区域仍沿用「一律转发给画布」的既有语义。
+        forwardWheelToCanvas(pop, { respectInnerScroll: true });
 
         /* 弹窗随缩放比放大，但以「视口可容纳」为硬上限；1× 实测基准，松手重算。 */
         const POPUP_VIEWPORT_MARGIN = 24;
@@ -1082,8 +1106,9 @@ function buildWosaiIgnoreGroupsUI(node) {
             if (overlay.parentNode) overlay.remove();
             if (pop.parentNode)     pop.remove();
             document.removeEventListener("keydown", onEsc);
-            document.removeEventListener("mousedown", closeColorPanel);
+            document.removeEventListener("mousedown", closeQuickPanel);
             if (pop._offGlass) { pop._offGlass(); pop._offGlass = null; }
+            _updateQuickFilter = null;
             _settingsCleanup = null;
         }
         _settingsCleanup = closePopup;
@@ -1178,7 +1203,6 @@ function buildWosaiIgnoreGroupsUI(node) {
 
         function applyAll() {
             filter      = fInput.value;
-            colorFilter = cFilter;
             nameColor   = cInput.value || null;
             igDisable   = uiDisable;
             sortOrder   = uiSort;
@@ -1268,109 +1292,146 @@ function buildWosaiIgnoreGroupsUI(node) {
             filterTimer = setTimeout(applyAll, 200);
         });
 
-        /* 颜色筛选 */
-        const cRow = srow(t('nodes.ignoreGroups.colorFilter'));
-        let cFilter = colorFilter || "none";
+        /* ── 快速筛选（选编组）──────────────────────────────────────
+           参考 Goohaitools「忽略多组」：按编组名勾选，替代原颜色下拉。
+           未勾选的编组不出现在节点列表，也不参与旁路 / 禁用 / 模式切换。 */
+        const gRow = srow(t('nodes.ignoreGroups.groupPicker', 'Groups'));
+        const quickContainer = document.createElement("div");
+        Object.assign(quickContainer.style, { position: "relative", flex: "1", minWidth: "0" });
 
-        const cdContainer = document.createElement("div");
-        Object.assign(cdContainer.style, { position: "relative", flex: "1", minWidth: "0" });
+        const quickTrigger = document.createElement("div");
+        quickTrigger.className = "wosai-ig-quick-trigger";
+        const quickText = document.createElement("span");
+        quickText.className = "wosai-ig-quick-count";
+        const quickArrow = document.createElement("span");
+        quickArrow.textContent = "▾";
+        Object.assign(quickArrow.style, { marginLeft: "auto", fontSize: "var(--ws-text-xs)", color: "var(--ws-text-muted)" });
+        quickTrigger.append(quickText, quickArrow);
+        quickContainer.appendChild(quickTrigger);
 
-        const cdTrigger = document.createElement("div");
-        Object.assign(cdTrigger.style, {
-            width: "100%", padding: "var(--ws-ig-input-padding-y) var(--ws-ig-input-padding-x)", fontSize: "var(--ws-text-sm)",
-            background: "var(--ws-input-bg)", border: "var(--ws-border-width-thin) solid var(--ws-input-border)",
-            borderRadius: "var(--ws-radius)", color: "var(--ws-input-text)",
-            boxSizing: "border-box", cursor: "pointer",
-            display: "flex", alignItems: "center", gap: "var(--ws-gap-sm)", userSelect: "none",
-        });
-        const cdColorRect = document.createElement("span");
-        Object.assign(cdColorRect.style, {
-            display: "inline-block", width: "var(--ws-ig-swatch-w)", height: "var(--ws-ig-swatch-h)",
-            borderRadius: "var(--ws-ig-swatch-radius)", border: "var(--ws-border-width-thin) solid var(--ws-border)", flexShrink: "0",
-        });
-        const cdColorText = document.createElement("span");
-        Object.assign(cdColorText.style, { flex: "1", fontSize: "var(--ws-text-sm)" });
-        const cdArrow = document.createElement("span");
-        cdArrow.textContent = "▾";
-        Object.assign(cdArrow.style, { marginLeft: "auto", fontSize: "var(--ws-text-xs)", color: "var(--ws-text-muted)" });
-        // cdArrow 使用文字符号，无额外尺寸硬编码
-        cdTrigger.appendChild(cdColorRect); cdTrigger.appendChild(cdColorText); cdTrigger.appendChild(cdArrow);
+        let quickPanel = null;
+        let quickSig = "";
 
-        function updateColorPreview() {
-            if (cFilter === "none") {
-                cdColorRect.style.display = "none"; cdColorText.textContent = t('nodes.ignoreGroups.none');
-            } else if (cFilter === "__transparent__") {
-                cdColorRect.style.display = "inline-block"; cdColorRect.style.background = "transparent";
-                cdColorText.textContent = t('nodes.ignoreGroups.transparentColor');
-            } else {
-                cdColorRect.style.display = "inline-block"; cdColorRect.style.background = cFilter;
-                cdColorText.textContent = cFilter.toUpperCase();
+        function quickCandidates() {
+            const all = rawGroups();
+            let list = all.filter(g => collectNodes(g, all, all).length > 0);
+            if (filter.trim()) {
+                const kw = filter.trim().toLowerCase();
+                list = list.filter(g => g.title.toLowerCase().includes(kw));
             }
+            list.sort((a, b) => sortOrder === "position"
+                ? ((a.bounds[1] - b.bounds[1]) || (a.bounds[0] - b.bounds[0]))
+                : a.title.localeCompare(b.title, undefined, { sensitivity: "base" }));
+            return list;
         }
-        updateColorPreview();
-        cdContainer.appendChild(cdTrigger);
+        function isChecked(g) { return selectedGroups === null || selectedGroups.includes(g.key); }
+        function quickLabelText() {
+            const list = quickCandidates();
+            return t('nodes.ignoreGroups.selectedGroups', '{count} / {total} groups selected')
+                .replace("{count}", String(list.filter(isChecked).length))
+                .replace("{total}", String(list.length));
+        }
+        function materializeSelection() {
+            if (selectedGroups === null) selectedGroups = rawGroups().map(g => g.key);
+        }
 
-        let cdPanel = null;
-        function buildColorOptions() {
-            const allRaw = rawGroups();
-            const colorMap = new Map();
-            allRaw.forEach(g => { const c = g.color || "__transparent__"; if (!colorMap.has(c)) colorMap.set(c, g); });
-            const colors = Array.from(colorMap.keys());
-            if (cdPanel) { cdPanel.remove(); cdPanel = null; }
-            cdPanel = document.createElement("div");
-            Object.assign(cdPanel.style, {
-                position: "absolute", left: "0", right: "0", top: "calc(100% + var(--ws-gap-2xs))",
-                background: "var(--ws-glass-bg)", border: "var(--ws-glass-border)",
-                borderRadius: "var(--ws-radius)", zIndex: "100001", maxHeight: "var(--ws-ig-color-panel-max-h)", overflowY: "auto",
-                boxShadow: "var(--ws-glass-shadow)",
-                backdropFilter: "var(--ws-glass-blur)",
-                WebkitBackdropFilter: "var(--ws-glass-blur)",
+        function updateQuickFilter() {
+            quickText.textContent = quickLabelText();
+            if (!quickPanel) return;
+            const list = quickCandidates();
+            const sig = JSON.stringify([filter, sortOrder, list.map(g => [g.key, g.title, isChecked(g)])]);
+            if (sig === quickSig) return;
+            quickSig = sig;
+            const scrollTop = quickPanel.scrollTop;
+            quickPanel.replaceChildren();
+
+            const heading = document.createElement("div");
+            heading.className = "wosai-ig-quick-heading";
+            heading.textContent = t('nodes.ignoreGroups.quickFilter', 'Quick Filter');
+            quickPanel.appendChild(heading);
+
+            const state = document.createElement("div");
+            state.className = "wosai-ig-quick-state";
+            state.textContent = quickLabelText();
+            quickPanel.appendChild(state);
+
+            const count = list.filter(isChecked).length;
+            const selectAllRow = document.createElement("label");
+            selectAllRow.className = "wosai-ig-quick-select-all";
+            const selectAll = document.createElement("input");
+            selectAll.type = "checkbox";
+            selectAll.checked = list.length > 0 && count === list.length;
+            selectAll.indeterminate = count > 0 && count < list.length;
+            selectAll.disabled = list.length === 0;
+            const selectAllLabel = document.createElement("span");
+            selectAllLabel.textContent = t('nodes.ignoreGroups.selectAll', 'Select All');
+            selectAllRow.append(selectAll, selectAllLabel);
+            selectAll.addEventListener("change", () => {
+                materializeSelection();
+                list.forEach(g => {
+                    if (selectAll.checked) {
+                        if (!selectedGroups.includes(g.key)) selectedGroups.push(g.key);
+                    } else {
+                        selectedGroups = selectedGroups.filter(k => k !== g.key);
+                    }
+                });
+                applyAll();
             });
-            bindWheelToCanvas(cdPanel);
-            function makeColorItem(bgColor, label, value, isTransparent, isNone) {
-                const item = document.createElement("div");
-                Object.assign(item.style, {
-                    display: "flex", alignItems: "center", gap: "var(--ws-gap)",
-                    padding: "var(--ws-ig-input-padding-y) var(--ws-ig-input-padding-x)", cursor: "pointer", fontSize: "var(--ws-text-sm)",
-                    transition: "background var(--ws-transition)",
+            quickPanel.appendChild(selectAllRow);
+
+            list.forEach(g => {
+                const item = document.createElement("label");
+                item.className = "wosai-ig-quick-item";
+                const checkbox = document.createElement("input");
+                checkbox.type = "checkbox";
+                checkbox.checked = isChecked(g);
+                const name = document.createElement("span");
+                name.textContent = g.title;
+                name.title = g.title;
+                item.append(checkbox, name);
+                checkbox.addEventListener("change", () => {
+                    materializeSelection();
+                    if (checkbox.checked) {
+                        if (!selectedGroups.includes(g.key)) selectedGroups.push(g.key);
+                    } else {
+                        selectedGroups = selectedGroups.filter(k => k !== g.key);
+                    }
+                    applyAll();
                 });
-                item.addEventListener("mouseenter", () => { item.style.background = "var(--ws-surface-raised)"; });
-                item.addEventListener("mouseleave", () => { item.style.background = "transparent"; });
-                if (!isNone) {
-                    const rect = document.createElement("span");
-                    Object.assign(rect.style, {
-                        display: "inline-block", width: "var(--ws-ig-swatch-w)", height: "var(--ws-ig-swatch-h)",
-                        borderRadius: "var(--ws-ig-swatch-radius)", border: "var(--ws-border-width-thin) solid var(--ws-border)",
-                        background: isTransparent ? "transparent" : bgColor, flexShrink: "0",
-                    });
-                    item.appendChild(rect);
-                }
-                const txt = document.createElement("span");
-                txt.textContent = label; txt.style.color = "var(--ws-text)"; item.appendChild(txt);
-                item.addEventListener("click", (e) => {
-                    e.stopPropagation(); cFilter = value; updateColorPreview();
-                    if (cdPanel) { cdPanel.remove(); cdPanel = null; } applyAll();
-                });
-                return item;
+                quickPanel.appendChild(item);
+            });
+
+            if (!list.length) {
+                const empty = document.createElement("div");
+                empty.className = "wosai-ig-quick-empty";
+                empty.textContent = filter.trim()
+                    ? t('nodes.ignoreGroups.noMatchingGroups', 'No matching groups')
+                    : t('nodes.ignoreGroups.noGroupsInWorkflow', 'No groups or empty groups in workflow');
+                quickPanel.appendChild(empty);
             }
-            cdPanel.appendChild(makeColorItem("var(--ws-surface)", t('nodes.ignoreGroups.none'), "none", false, true));
-            colors.forEach(c => {
-                if (c === "__transparent__") { cdPanel.appendChild(makeColorItem("var(--ws-surface)", t('nodes.ignoreGroups.transparentColor'), "__transparent__", true, false)); }
-                else { cdPanel.appendChild(makeColorItem(c, c.toUpperCase(), c, false, false)); }
-            });
-            cdContainer.appendChild(cdPanel);
+            quickPanel.scrollTop = scrollTop;
         }
-        cdTrigger.addEventListener("click", (e) => {
+        _updateQuickFilter = updateQuickFilter;
+
+        quickTrigger.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); });
+        quickTrigger.addEventListener("click", (e) => {
             e.stopPropagation();
-            if (cdPanel) { cdPanel.remove(); cdPanel = null; } else { buildColorOptions(); }
+            if (quickPanel) { quickPanel.remove(); quickPanel = null; return; }
+            rawGroups(true);
+            quickPanel = document.createElement("div");
+            quickPanel.className = "wosai-ig-quick-panel";
+            quickContainer.appendChild(quickPanel);
+            quickSig = "";
+            updateQuickFilter();
         });
-        cRow.valWrap.appendChild(cdContainer);
-        body.appendChild(cRow.row);
+        gRow.valWrap.appendChild(quickContainer);
+        body.appendChild(gRow.row);
+        updateQuickFilter();
 
-        const closeColorPanel = (e) => {
-            if (cdPanel && !cdContainer.contains(e.target)) { cdPanel.remove(); cdPanel = null; }
+        const closeQuickPanel = (e) => {
+            if (quickPanel && !quickContainer.contains(e.target)) { quickPanel.remove(); quickPanel = null; }
         };
-        document.addEventListener("mousedown", closeColorPanel);
+        document.addEventListener("mousedown", closeQuickPanel);
 
         /* 排序 */
         const sRow = srow(t('nodes.ignoreGroups.sortOrder'));
@@ -1404,12 +1465,16 @@ function buildWosaiIgnoreGroupsUI(node) {
         zSlider.addEventListener("input", () => {
             igScale = parseFloat(zSlider.value) || 1;
             zVal.textContent = igScale.toFixed(1) + "×";
-            _applyScale();   // 实时预览：立即缩放面板
-            save();          // 持久化档位
+            /* 拖动中只更新数值：不写 contentEl.zoom、不写 node.size、不重绘画布。
+               每一次 input 都做这三个动作会让节点在指针下反复放大/收缩（弹跳+闪烁），
+               且重排会让滑条从指针下跳走。统一在 change（松手）时一次性应用。 */
         });
-        /* 松手（change）后再重算设置窗自身缩放：
-           拖动中重排会让滑条从指针下跳走，故只在释放时同步一次。 */
-        zSlider.addEventListener("change", applyPopupScale);
+        /* 松手后一次性应用：节点缩放、弹窗缩放、档位持久化各做一次。 */
+        zSlider.addEventListener("change", () => {
+            _applyScale();
+            applyPopupScale();
+            save();
+        });
         zWrap.appendChild(zSlider);
         zWrap.appendChild(zVal);
         zRow.valWrap.appendChild(zWrap);
@@ -1453,7 +1518,7 @@ function buildWosaiIgnoreGroupsUI(node) {
             nameColor = null;
             igDisable = false;
             sortOrder = "alphabet";
-            colorFilter = "none";
+            selectedGroups = null;
             igScale   = 1;
             // 2) 复位 UI 临时变量
             uiDisable = false;
@@ -1461,7 +1526,7 @@ function buildWosaiIgnoreGroupsUI(node) {
             uiMode    = "default";
             // 3) 同步控件显示到默认
             fInput.value = "";
-            cFilter = "none"; updateColorPreview();
+            _updateQuickFilter?.();
             const accent = getWOSAIVar('--ws-accent');
             cInput.value = accent; cHex.value = accent.toUpperCase();
             zSlider.value = "1"; zVal.textContent = Number(1).toFixed(1) + "×";
@@ -1601,7 +1666,7 @@ function buildWosaiIgnoreGroupsUI(node) {
             }
         } else {
             if (!_preserveActive) {
-                const hasFilter = !!(filter.trim() || (colorFilter && colorFilter !== "none"));
+                const hasFilter = !!(filter.trim() || selectedGroups !== null);
 
                 if (active && !cachedAll.some(g => g.key === active)) {
                     active = (mode === "always_one" && list.length) ? list[0].key : null;
@@ -1652,6 +1717,7 @@ function buildWosaiIgnoreGroupsUI(node) {
         lastStateSig = computeStateSig(list, cachedAll);
 
         buildDom(forceApply || stateChanged || listChanged);
+        _updateQuickFilter?.();
     }
 
     /* ── 轮询刷新 ────────────────────────────────────────── */
@@ -1694,6 +1760,7 @@ function buildWosaiIgnoreGroupsUI(node) {
 
     function cleanupNode() {
         if (timer) { clearInterval(timer); timer = null; }
+        _updateQuickFilter = null;
         if (_offLangChange) { _offLangChange(); }
         document.removeEventListener("keydown", onKeyDown);
         document.removeEventListener("visibilitychange", onVisibilityChange);
@@ -1706,6 +1773,7 @@ function buildWosaiIgnoreGroupsUI(node) {
             if (pp) pp.remove();
         }
         if (_origNodeComputeSize) node.computeSize = _origNodeComputeSize;
+        if (_origSetSizeFn) node.setSize = _origSetSizeFn;
         if (domWidget && _origWidgetComputeSize) domWidget.computeSize = _origWidgetComputeSize;
         if (_igResizeObserver) { _igResizeObserver.disconnect(); _igResizeObserver = null; }
         _igObservedHost = null;

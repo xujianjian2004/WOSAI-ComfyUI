@@ -198,7 +198,6 @@
   --ws-ig-knob-on-l:      18px;
   --ws-ig-badge-size:     18px;
   --ws-ig-badge-font-size: var(--ws-text-xs);
-  --ws-ig-node-body-padding-x: var(--ws-gap);
   --ws-ig-node-body-padding-y: 5px;
   --ws-ig-color-value-min-width: 36px;
   --ws-ig-off:           color-mix(in srgb, var(--ws-accent) 25%, transparent);
@@ -948,10 +947,7 @@
   --ws-ig-title-row-gap: 16px;
   --ws-ig-setting-input-min-width: 180px;
 
-  --ws-ig-swatch-w: 36px;
-  --ws-ig-swatch-h: 14px;
-  --ws-ig-swatch-radius: 2px;
-  --ws-ig-color-panel-max-h: 200px;
+  --ws-ig-quick-panel-max-h: 200px;
   --ws-ig-color-input-w: 28px;
   --ws-ig-color-input-h: 24px;
   --ws-ig-input-padding-y: 5px;

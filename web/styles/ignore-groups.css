@@ -15,6 +15,10 @@
   position: relative;
   width: 100%;
   box-sizing: border-box;
+  /* 内容宽度固定，节点被拉宽时整体居中，而不是贴住卡片某一侧。
+     flex item 禁止收缩：宿主内缩补偿后容器本就够宽，不能被 flex 压缩回溢出。 */
+  display: flex;
+  justify-content: center;
   overflow: visible;
   user-select: none;
   pointer-events: auto;
@@ -36,6 +40,7 @@
 .wosai-ig-content {
   position: relative;
   box-sizing: border-box;
+  flex: none;
   transform-origin: top left;
   will-change: auto;
 }
@@ -305,6 +310,112 @@
   background: var(--ws-accent-hover);
   border-color: var(--ws-accent-hover);
   color: var(--ws-text-on-accent);
+}
+
+/* ── 快速筛选（选编组）：按编组名勾选 ── */
+.wosai-ig-quick-trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--ws-gap-sm);
+  width: 100%;
+  padding: var(--ws-ig-input-padding-y) var(--ws-ig-input-padding-x);
+  background: var(--ws-input-bg);
+  border: var(--ws-border-width-thin) solid var(--ws-input-border);
+  border-radius: var(--ws-radius);
+  color: var(--ws-input-text);
+  font-size: var(--ws-text-sm);
+  box-sizing: border-box;
+  cursor: pointer;
+  user-select: none;
+}
+
+.wosai-ig-quick-count {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wosai-ig-quick-panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + var(--ws-gap-2xs));
+  z-index: 100001;
+  max-height: var(--ws-ig-quick-panel-max-h);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--ws-glass-bg);
+  border: var(--ws-glass-border);
+  border-radius: var(--ws-radius);
+  box-shadow: var(--ws-glass-shadow);
+  backdrop-filter: var(--ws-glass-blur);
+  -webkit-backdrop-filter: var(--ws-glass-blur);
+}
+
+.wosai-ig-quick-heading {
+  padding: var(--ws-ig-input-padding-y) var(--ws-ig-input-padding-x) var(--ws-gap-2xs);
+  font-size: var(--ws-text-md);
+  font-weight: 500;
+  color: var(--ws-text-muted);
+}
+
+.wosai-ig-quick-state {
+  margin: 0 var(--ws-gap-xs) var(--ws-gap-xs);
+  padding: var(--ws-ig-input-padding-y) var(--ws-ig-input-padding-x);
+  background: var(--ws-surface-2);
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius);
+  color: var(--ws-text);
+  font-size: var(--ws-text-sm);
+}
+
+.wosai-ig-quick-select-all,
+.wosai-ig-quick-item {
+  display: flex;
+  align-items: center;
+  gap: var(--ws-gap);
+  padding: var(--ws-ig-input-padding-y) var(--ws-ig-input-padding-x);
+  color: var(--ws-text);
+  font-size: var(--ws-text-sm);
+  cursor: pointer;
+}
+
+.wosai-ig-quick-select-all {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--ws-surface-2);
+  border-bottom: var(--ws-border-width-thin) solid var(--ws-border);
+  font-weight: 500;
+}
+
+.wosai-ig-quick-item:hover {
+  background: var(--ws-surface-3);
+}
+
+.wosai-ig-quick-panel input[type="checkbox"] {
+  margin: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+  accent-color: var(--ws-accent);
+}
+
+.wosai-ig-quick-panel input[type="checkbox"]:disabled {
+  cursor: default;
+}
+
+.wosai-ig-quick-item span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wosai-ig-quick-empty {
+  padding: var(--ws-ig-input-padding-y) var(--ws-ig-input-padding-x);
+  color: var(--ws-text-muted);
+  font-size: var(--ws-text-sm);
 }
 
 /* ── 可访问性：减弱动态效果 ── */

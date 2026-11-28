@@ -18,7 +18,10 @@ import { getGlassTheme } from "./shared/glass-theme.js";
 const SEC_STYLE = "font-size:var(--ws-text-md);font-weight:500;color:var(--ws-accent);margin:var(--ws-gap-lg) 0 var(--ws-gap-md)";
 
 const LS = "wosai-link-fx";
+// 配置版本：< 3 为「接管原生渲染」（圆角直角造型 + 选中弱化）时代，升级时一次性迁回官方默认
+const CFG_VER = 3;
 const DEF = {
+    uiVer: CFG_VER,
     on: false,
     mode: "particle",
     speed: 3,
@@ -28,21 +31,22 @@ const DEF = {
     alpha: 80,
     linkAlpha: 100,
     color: _tokenColor('--ws-lf-link-default'),
-    hlOn: true,         // 仅选中高亮：默认开启
+    hlOn: false,        // 仅选中高亮：默认关闭（开启后才会弱化非选中连线、改色、发光）
     hlSolid: true,      // 纯色自定义高亮：默认开
     hlBreath: true,     // 呼吸灯发光：默认开
     hlFlow: false,      // 流动动态连线：默认关
     hlColor: _tokenColor('--ws-lf-link-highlight'),
-    route: "round",     // 连线造型：圆角直角（两模式预设一致）
+    route: "default",   // 连线造型：默认=ComfyUI 官方贝塞尔曲线（不接管 renderLink）
     fxImg: "",          // 自定义贴图(GIF/PNG/JPG dataURL)，mode==='image' 时作为流动素材
     fxText: "WOSAI",    // 自定义文字，mode==='text' 时沿连线流动
     magnet: true,       // 磁性吸附：拖线时高亮最近兼容端口(只读提示)
 };
 
 // 两种风格模式的默认参数预设：切换模式时套用（仅覆盖本模式相关字段，不影响另一模式的自定义值）
+// 造型一律回归官方默认：特效只改「线本身的动效」，不改走线路径。
 const PRESETS = {
-    global:  { on: true,  hlOn: false, mode: "particle", speed: 3, size: 1, color: _tokenColor('--ws-lf-link-default'), route: "round", magnet: true },
-    enhance: { on: false, hlOn: true,  hlSolid: true, hlBreath: true, hlFlow: false, hlColor: _tokenColor('--ws-lf-link-highlight'), route: "round", magnet: true },
+    global:  { on: true,  hlOn: false, mode: "particle", speed: 3, size: 1, color: _tokenColor('--ws-lf-link-default'), route: "default", magnet: true },
+    enhance: { on: false, hlOn: true,  hlSolid: true, hlBreath: true, hlFlow: false, hlColor: _tokenColor('--ws-lf-link-highlight'), route: "default", magnet: true },
 };
 const _cfg = load();
 // 将 CSS var token 解析为实际颜色值（供 Canvas 绘制使用）
@@ -53,19 +57,41 @@ function _resolveColor(token, fallback) {
     const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     return val || fallback;
 }
+// 模块求值可能早于样式表注入（PingFang 等 token 尚未生效）→ 颜色会解析成空，
+// 特效就退化成 fallback 灰。setup 时补一次，且只回填「仍是默认值」的项，不覆盖用户自选色。
+function _refreshTokenColors() {
+    const defCol = _tokenColor('--ws-lf-link-default');
+    const hlCol = _tokenColor('--ws-lf-link-highlight');
+    if (!defCol || !hlCol) return;
+    const staleDef = !_cfg.color || _cfg.color === DEF.color;
+    const staleHl = !_cfg.hlColor || _cfg.hlColor === DEF.hlColor;
+    DEF.color = defCol; DEF.hlColor = hlCol;
+    PRESETS.global.color = defCol; PRESETS.enhance.hlColor = hlCol;
+    if (staleDef) _cfg.color = defCol;
+    if (staleHl) _cfg.hlColor = hlCol;
+}
 function load() {
     try {
         const saved = JSON.parse(localStorage.getItem(LS) || "{}");
         const merged = Object.assign({}, DEF, saved);
-        // v2 默认值升级：新增字段或旧默认值 → 强制更新为新默认值
+        // v3 默认值升级：新增字段或旧默认值 → 强制更新为新默认值
         // 已有的用户自定义值（非旧默认值）保持不变
-        if (saved.hlOn === undefined || saved.hlOn === false) merged.hlOn = DEF.hlOn;
         if (saved.hlSolid === undefined || saved.hlSolid === false) merged.hlSolid = DEF.hlSolid;
         if (saved.hlBreath === undefined || saved.hlBreath === false) merged.hlBreath = DEF.hlBreath;
         if (saved.hlFlow === undefined || saved.hlFlow === false) merged.hlFlow = DEF.hlFlow;
         if (saved.hlColor === undefined || saved.hlColor === _tokenColor('--ws-lf-legacy-highlight')) merged.hlColor = DEF.hlColor;
         if (saved.magnet === undefined || saved.magnet === false) merged.magnet = DEF.magnet;
-        if (merged.route === "wave") merged.route = "default"; // 移除 UI 选型后，旧配置迁回默认
+        // ── 一次性迁移：从「接管原生渲染」迁回 ComfyUI 官方默认效果 ──
+        // 旧默认值（圆角直角造型 / 选中弱化其它连线 / 全局流动）都不是用户显式选择，
+        // 保留它们会让「恢复官方默认」失效，故整体归位；此后用户再改由自己决定。
+        if (!(saved.uiVer >= CFG_VER)) {
+            merged.route = DEF.route;
+            merged.hlOn = DEF.hlOn;
+            merged.on = DEF.on;
+            merged.linkAlpha = DEF.linkAlpha;
+        }
+        merged.uiVer = CFG_VER;
+        if (merged.route === "wave") merged.route = DEF.route; // 移除 UI 选型后，旧配置迁回默认
         return merged;
     } catch (_) { return Object.assign({}, DEF); }
 }
@@ -294,29 +320,34 @@ function _installLinkRender() {
         // image/text 为叠加型：本体始终保持实线；其余模式在动态时本体即流动虚线
         const dynamic = !isImageText && (globalFlow || (selFlow && hot));
 
-        let col = color || _cfg.color;
-        let aMul = la, glow = 0;
+        // ⚠️ 配色归官方：现行前端（1.5x）的 renderLink 第 7 参传 null，由内部 linkRenderer
+        // 按数据类型着色/渐变。此处若无条件回填自定义色，会把所有连线压成同一种颜色，
+        // 与「官方默认渲染」直接冲突。故仅在高亮真正生效时才覆盖。
+        let col = color;
+        let aMul = la, glow = 0, overrideColor = false;
         if (_cfg.hlOn && anySel) {
             if (!hot) { aMul = la * 0.13; }            // 非选中相关 → 弱化
             else {                                     // 选中相关 → 纯色 / 呼吸灯(可叠加)
-                if (_cfg.hlSolid) col = _cfg.hlColor;
+                if (_cfg.hlSolid) { col = _cfg.hlColor; overrideColor = true; }
                 if (_cfg.hlBreath) { const bb = 0.5 + 0.5 * Math.sin(performance.now() / 420); aMul = la * (0.4 + 0.6 * bb); glow = 4 + 12 * bb; }
             }
         }
+        // 自绘/特效用色：原生未给色时退回自定义色，再退回中性灰
+        const fxCol = col || _cfg.color || _tokenColor('--ws-lf-link-fallback');
 
         // 非动态本体（含 image/text 叠加型的实线底）：回退原生
         if (!dynamic) {
-            if (_cfg.route && _cfg.route !== "default" && a && b) { _drawRoute(ctx, a, b, col || _tokenColor('--ws-lf-link-fallback'), (ctx.globalAlpha || 1) * Math.min(1, aMul), glow, _cfg.route); return; }
-            let args = arguments; if (col !== color) { args = [...arguments]; args[6] = col; }
+            if (_cfg.route && _cfg.route !== "default" && a && b) { _drawRoute(ctx, a, b, fxCol, (ctx.globalAlpha || 1) * Math.min(1, aMul), glow, _cfg.route); return; }
+            let args = arguments; if (overrideColor) { args = [...arguments]; args[6] = col; }
             if (aMul >= 1 && glow <= 0) return orig.apply(this, args);
             const sa = ctx.globalAlpha; ctx.globalAlpha = sa * Math.min(1, aMul);
-            if (glow > 0) { ctx.save(); ctx.shadowColor = col || _cfg.hlColor; ctx.shadowBlur = glow; const r = orig.apply(this, args); ctx.restore(); ctx.globalAlpha = sa; return r; }
+            if (glow > 0) { ctx.save(); ctx.shadowColor = fxCol; ctx.shadowBlur = glow; const r = orig.apply(this, args); ctx.restore(); ctx.globalAlpha = sa; return r; }
             const r = orig.apply(this, args); ctx.globalAlpha = sa; return r;
         }
 
         // ── 动态本体：圆点粒子 / 虚线流光 以流动虚线替代实线 ──
         _drawDynamicLink(ctx, a, b, {
-            color: col,
+            color: fxCol,
             alpha: aMul * (_cfg.alpha / 100),
             glow: glow,
             lineWidth: _cfg.size,
@@ -627,6 +658,7 @@ app.registerExtension({
     setup() {
         window.__wosaiOpenLinkFx = openFxPanel;
         window.__wosaiCloseLinkFx = closeFxPanel;
+        _refreshTokenColors();
         registerHudTab({ id: "fx", label: t("nodes.linkFx.link"), order: 5, panel: openFxPanel });
         registerForegroundDraw(_fgDraw);
         registerForegroundDraw(_magnetDraw);

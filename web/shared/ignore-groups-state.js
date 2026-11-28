@@ -30,7 +30,10 @@ export function readIgnoreGroupsState(properties = {}) {
             : null,
         disabled: Boolean(properties.wosai_ig_disable),
         sortOrder: SORT_ORDERS.has(sortOrder) ? sortOrder : "alphabet",
-        colorFilter: stringOr(properties.wosai_ig_color_filter, "none"),
+        // null = 未做过快速筛选（全部编组参与）；空数组 = 明确取消全部勾选。
+        selectedGroups: Array.isArray(properties.wosai_ig_selected_groups)
+            ? properties.wosai_ig_selected_groups.filter((item) => typeof item === "string")
+            : null,
         scale: normalizeIgnoreGroupsScale(properties.wosai_ig_scale),
     };
 }
@@ -44,7 +47,7 @@ export function writeIgnoreGroupsState(properties = {}, state) {
         wosai_ig_name_color: state.nameColor,
         wosai_ig_disable: state.disabled,
         wosai_ig_sort_order: state.sortOrder,
-        wosai_ig_color_filter: state.colorFilter,
+        wosai_ig_selected_groups: state.selectedGroups,
         wosai_ig_scale: state.scale,
     });
     properties.wosai_ig_filter = normalized.filter;
@@ -54,7 +57,7 @@ export function writeIgnoreGroupsState(properties = {}, state) {
     properties.wosai_ig_name_color = normalized.nameColor;
     properties.wosai_ig_disable = normalized.disabled;
     properties.wosai_ig_sort_order = normalized.sortOrder;
-    properties.wosai_ig_color_filter = normalized.colorFilter;
+    properties.wosai_ig_selected_groups = normalized.selectedGroups;
     properties.wosai_ig_scale = normalized.scale;
     return properties;
 }
