@@ -13,6 +13,8 @@
  * 棘轮基线（scripts/lint-wosai-css.baseline.json）：
  *   历史欠账（硬编码颜色/尺寸、未使用变量）已被冻结，新增问题才会让门禁转红；
  *   每偿还一批欠账就用 --update-baseline 把基线压下来，保证只降不升。
+ *   基线按文件/类型/严重度逐项冻结，--update-baseline 拒绝任何上调，
+ *   防止「修掉一处旧账 + 新添一处新账」在总数不变时蒙混过关。
  */
 
 const fs = require('fs');
@@ -73,11 +75,6 @@ const RESERVED_UNUSED_VARS = new Set([
   '--ws-danger-bg',
   '--ws-text-3xl',
   // 语法高亮预留系列
-  '--ws-syntax-code',
-  '--ws-syntax-code-bg',
-  '--ws-syntax-code-block',
-  '--ws-syntax-code-block-bg',
-  '--ws-syntax-mark',
   '--ws-syntax-mark-bg',
   '--ws-syntax-fail',
   '--ws-syntax-complete',
@@ -249,7 +246,7 @@ const I18N_FALLBACK_RE = /\b(?:t|i18n\.t)\s*\(\s*(?:"[^"\n]*"|'[^'\n]*')\s*,\s*(
 const BASELINE_FILE = path.join(__dirname, 'lint-wosai-css.baseline.json');
 
 function emptyBaseline() {
-  return { total: 0, byType: {}, bySeverity: {} };
+  return { total: 0, byType: {}, bySeverity: {}, byFile: {} };
 }
 
 function loadBaseline() {
@@ -259,18 +256,44 @@ function loadBaseline() {
       total: Number(raw.total) || 0,
       byType: raw.byType && typeof raw.byType === 'object' ? raw.byType : {},
       bySeverity: raw.bySeverity && typeof raw.bySeverity === 'object' ? raw.bySeverity : {},
+      byFile: raw.byFile && typeof raw.byFile === 'object' ? raw.byFile : {},
     };
   } catch {
     return emptyBaseline();
   }
 }
 
+/**
+ * Only write a baseline that is no larger than the current one on every axis.
+ * Otherwise a single --update-baseline could silently ratchet debt upward.
+ */
 function saveBaseline(summary) {
+  const current = loadBaseline();
+  const increases = [];
+  if (summary.totalIssues > current.total) {
+    increases.push(`total ${summary.totalIssues} > ${current.total}`);
+  }
+  for (const [key, counts] of Object.entries({
+    byType: summary.byType,
+    bySeverity: summary.severity,
+    byFile: summary.byFile,
+  })) {
+    for (const [name, count] of Object.entries(counts)) {
+      const allowed = Number(current[key]?.[name]) || 0;
+      if (count > allowed) increases.push(`${key}.${name} ${count} > ${allowed}`);
+    }
+  }
+  if (increases.length) {
+    console.error(`基线拒绝上调：${increases.join(', ')}`);
+    process.exitCode = 1;
+    return null;
+  }
   const payload = {
-    note: 'CSS/JS 规范欠账棘轮基线：仅当问题数超过此基线时 lint 才失败。修复后运行 node scripts/lint-wosai-css.cjs --update-baseline 下调。',
+    note: 'CSS/JS 规范欠账棘轮基线：仅当问题数超过此基线时 lint 才失败。按文件/类型/严重度冻结，--update-baseline 只允许下调。',
     total: summary.totalIssues,
     bySeverity: summary.severity,
     byType: summary.byType,
+    byFile: summary.byFile,
   };
   fs.writeFileSync(BASELINE_FILE, JSON.stringify(payload, null, 2) + '\n', 'utf-8');
   return payload;
@@ -284,6 +307,10 @@ function computeRegressions(summary, baseline) {
   for (const [type, count] of Object.entries(summary.byType)) {
     const allowed = Number(baseline.byType[type]) || 0;
     if (count > allowed) regressions.push(`${type} ${count} > 基线 ${allowed}`);
+  }
+  for (const [file, count] of Object.entries(summary.byFile)) {
+    const allowed = Number(baseline.byFile[file]) || 0;
+    if (count > allowed) regressions.push(`${file} ${count} > 基线 ${allowed}`);
   }
   return regressions;
 }
@@ -617,12 +644,15 @@ function main() {
     issues,
   };
 
+  summary.byFile = {};
   for (const issue of issues) {
     summary.byType[issue.type] = (summary.byType[issue.type] || 0) + 1;
+    summary.byFile[issue.file] = (summary.byFile[issue.file] || 0) + 1;
   }
 
   if (updateBaseline) {
     const saved = saveBaseline(summary);
+    if (!saved) return;
     console.log(
       `lint 基线已更新: ${path.relative(ROOT, BASELINE_FILE)} → ${saved.total} issues ` +
       `(${JSON.stringify(saved.byType)})`

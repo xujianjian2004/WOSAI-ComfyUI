@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "WOSAI-ComfyUI"
-version = "2.1.0"
+version = "2.1.1"
 description = "WOSAI-ComfyUI：专业的可视化节点美化与增强工具"
 readme = "README.md"
 license = { text = "MIT" }

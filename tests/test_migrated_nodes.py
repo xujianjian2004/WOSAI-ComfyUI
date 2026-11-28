@@ -25,8 +25,11 @@ except ModuleNotFoundError:
 if torch is not None:
     from nodes.media_tools import (
         WOSAI_FirstLastFrame,
+        WOSAI_PointsEditor,
         _parse_annotation,
         _points_ui_payload,
+        _safe_float,
+        _safe_int,
     )
 
 
@@ -118,6 +121,28 @@ class MediaToolTests(unittest.TestCase):
         self.assertEqual(value["positive"], [{"x": 0.0, "y": 1.0}])
         self.assertEqual(value["boxes"][0]["w"], 1.0)
         self.assertEqual(value["boxes"][0]["h"], 0.0)
+
+    def test_annotation_parser_survives_malformed_numeric_input(self):
+        # ComfyUI JSON accepts NaN/Infinity; malformed workflow payloads must
+        # never abort VALIDATE_INPUTS or the node queue.
+        raw = json.dumps({
+            "frame_index": float("inf"),
+            "positive": [{"x": "abc", "y": None}],
+            "boxes": [{"x": float("nan"), "y": 0.5, "w": True, "h": 0.2}],
+        })
+        value = _parse_annotation(raw)
+        self.assertEqual(value["frame_index"], 0)
+        self.assertEqual(value["positive"], [{"x": 0.0, "y": 0.0}])
+        self.assertEqual(
+            value["boxes"], [{"x": 0.0, "y": 0.5, "w": 0.0, "h": 0.2}]
+        )
+        self.assertTrue(WOSAI_PointsEditor.VALIDATE_INPUTS(None, raw))
+        self.assertEqual(
+            WOSAI_PointsEditor.VALIDATE_INPUTS(None, "{}", "not-a-number"),
+            "preview_scale must be between 0.1 and 1.0",
+        )
+        self.assertEqual(_safe_float(float("inf")), 0.0)
+        self.assertEqual(_safe_int("7", default=3), 3)
 
     def test_first_last_frame_preserves_device_and_dtype(self):
         image = torch.arange(3 * 2 * 2, dtype=torch.float32).reshape(3, 2, 2, 1)

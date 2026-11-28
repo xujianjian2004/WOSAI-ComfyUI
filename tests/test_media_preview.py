@@ -8,6 +8,8 @@ runtime (``torch`` / ``numpy`` are absent in the packaging environment).
 
 from __future__ import annotations
 
+import os
+import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -354,6 +356,23 @@ class VideoPreviewTests(MediaPreviewTestCase):
         self.assertEqual(preview["type"], "temp")
         self.assertEqual(preview["filename"].endswith(".mp4"), True)
         self.assertEqual(len(self.temp_listing()), 1)
+
+    def test_temp_copy_uses_fixed_name_and_prunes_stale_uuid_files(self):
+        temp = self.folders.dirs["temp"]
+        stale = temp / "wosai_compare_b_deadbeef.mp4"
+        stale.write_bytes(b"old")
+        cutoff = time.time() - media_preview._STALE_COMPARE_MAX_AGE - 10
+        os.utime(stale, (cutoff, cutoff))
+        recent = temp / "wosai_compare_b_cafebabe.mp4"
+        recent.write_bytes(b"recent")
+
+        video = StubVideo(source=self.write_mp4("trim-again.mp4"), trim=(1.0, 2.0))
+        first = media_preview.save_video_preview(video, "b")
+        second = media_preview.save_video_preview(video, "b")
+
+        self.assertEqual(first["filename"], "wosai_compare_b.mp4")
+        self.assertEqual(second["filename"], first["filename"])
+        self.assertEqual(self.temp_listing(), ["wosai_compare_b.mp4", recent.name])
 
     def test_unknown_trim_window_is_treated_as_trimmed(self):
         self.assertTrue(media_preview._has_active_trim(StubVideo(fail_trim=True)))

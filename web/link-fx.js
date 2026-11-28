@@ -14,40 +14,14 @@ import { _sec, _row, buildControlPanel } from "./shared/panel-builder.js";
 import { dodgeBall } from "./launcher.js";
 import { calcSnapToNodeSide } from "./shared/canvas-utils.js";
 import { getGlassTheme } from "./shared/glass-theme.js";
+import { createDefaults, createPresets, migrateConfig } from "./shared/link-fx-defaults.js";
 
 const SEC_STYLE = "font-size:var(--ws-text-md);font-weight:500;color:var(--ws-accent);margin:var(--ws-gap-lg) 0 var(--ws-gap-md)";
 
 const LS = "wosai-link-fx";
-// 配置版本：< 3 为「接管原生渲染」（圆角直角造型 + 选中弱化）时代，升级时一次性迁回官方默认
-const CFG_VER = 3;
-const DEF = {
-    uiVer: CFG_VER,
-    on: false,
-    mode: "particle",
-    speed: 3,
-    size: 1,
-    count: 3,
-    glow: 5,
-    alpha: 80,
-    linkAlpha: 100,
-    color: _tokenColor('--ws-lf-link-default'),
-    hlOn: false,        // 仅选中高亮：默认关闭（开启后才会弱化非选中连线、改色、发光）
-    hlSolid: true,      // 纯色自定义高亮：默认开
-    hlBreath: true,     // 呼吸灯发光：默认开
-    hlFlow: false,      // 流动动态连线：默认关
-    hlColor: _tokenColor('--ws-lf-link-highlight'),
-    route: "default",   // 连线造型：默认=ComfyUI 官方贝塞尔曲线（不接管 renderLink）
-    fxImg: "",          // 自定义贴图(GIF/PNG/JPG dataURL)，mode==='image' 时作为流动素材
-    fxText: "WOSAI",    // 自定义文字，mode==='text' 时沿连线流动
-    magnet: true,       // 磁性吸附：拖线时高亮最近兼容端口(只读提示)
-};
-
-// 两种风格模式的默认参数预设：切换模式时套用（仅覆盖本模式相关字段，不影响另一模式的自定义值）
-// 造型一律回归官方默认：特效只改「线本身的动效」，不改走线路径。
-const PRESETS = {
-    global:  { on: true,  hlOn: false, mode: "particle", speed: 3, size: 1, color: _tokenColor('--ws-lf-link-default'), route: "default", magnet: true },
-    enhance: { on: false, hlOn: true,  hlSolid: true, hlBreath: true, hlFlow: false, hlColor: _tokenColor('--ws-lf-link-highlight'), route: "default", magnet: true },
-};
+// 默认值与一次性迁移逻辑抽到共享纯函数，契约测试直接调用行为，不再解析源码文本。
+const DEF = createDefaults(_tokenColor('--ws-lf-link-default'), _tokenColor('--ws-lf-link-highlight'));
+const PRESETS = createPresets(_tokenColor('--ws-lf-link-default'), _tokenColor('--ws-lf-link-highlight'));
 const _cfg = load();
 // 将 CSS var token 解析为实际颜色值（供 Canvas 绘制使用）
 function _tokenColor(name) { return _resolveColor(`var(${name})`); }
@@ -82,17 +56,7 @@ function load() {
         if (saved.hlColor === undefined || saved.hlColor === _tokenColor('--ws-lf-legacy-highlight')) merged.hlColor = DEF.hlColor;
         if (saved.magnet === undefined || saved.magnet === false) merged.magnet = DEF.magnet;
         // ── 一次性迁移：从「接管原生渲染」迁回 ComfyUI 官方默认效果 ──
-        // 旧默认值（圆角直角造型 / 选中弱化其它连线 / 全局流动）都不是用户显式选择，
-        // 保留它们会让「恢复官方默认」失效，故整体归位；此后用户再改由自己决定。
-        if (!(saved.uiVer >= CFG_VER)) {
-            merged.route = DEF.route;
-            merged.hlOn = DEF.hlOn;
-            merged.on = DEF.on;
-            merged.linkAlpha = DEF.linkAlpha;
-        }
-        merged.uiVer = CFG_VER;
-        if (merged.route === "wave") merged.route = DEF.route; // 移除 UI 选型后，旧配置迁回默认
-        return merged;
+        return migrateConfig(merged, DEF, saved.uiVer);
     } catch (_) { return Object.assign({}, DEF); }
 }
 function save() { try { localStorage.setItem(LS, JSON.stringify(_cfg)); } catch (_) { console.warn("[WOSAI] 连线特效设置过大(可能是贴图)，本次仅临时生效"); } }

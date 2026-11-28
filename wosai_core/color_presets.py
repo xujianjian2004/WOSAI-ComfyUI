@@ -4,6 +4,7 @@
 
 import json
 import logging
+import math
 import os
 import tempfile
 from pathlib import Path
@@ -112,7 +113,13 @@ def _sanitize_gradient_list(items, kind, cap):
             if not isinstance(stop, dict) or not _is_hex(stop.get("hex")):
                 continue
             pos = stop.get("p")
-            if isinstance(pos, bool) or not isinstance(pos, (int, float)):
+            # NaN / Infinity pass isinstance(float) but clamp to themselves or
+            # dump as invalid JSON ({"p": NaN}), so reject them explicitly.
+            if (
+                isinstance(pos, bool)
+                or not isinstance(pos, (int, float))
+                or not math.isfinite(pos)
+            ):
                 pos = 0.0
             stops.append({"hex": stop["hex"], "p": min(max(float(pos), 0.0), 1.0)})
             if len(stops) >= stop_cap:
@@ -160,7 +167,8 @@ def _save(data: dict) -> None:
                 delete=False,
             ) as handle:
                 tmp_path = Path(handle.name)
-                json.dump(data, handle, ensure_ascii=False, indent=2)
+                # Last line of defence: never persist non-standard JSON numbers.
+                json.dump(data, handle, ensure_ascii=False, indent=2, allow_nan=False)
                 handle.flush()
                 os.fsync(handle.fileno())
             os.replace(tmp_path, _PRESETS_FILE)

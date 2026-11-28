@@ -49,3 +49,40 @@ export function selectedSnapshot(library, selectedPresetIds) {
   }
   return output;
 }
+
+/** 节点上已保存的 library_id 优先；旧存档按「分类名 + 预设名」回退匹配。 */
+export function selectedLibraryIds(library, presets) {
+  const savedIds = new Set(presets.map((preset) => preset.library_id).filter(Boolean));
+  if (savedIds.size) return savedIds;
+  const names = new Set(presets.map((preset) => `${preset.category}\u0000${preset.label}`));
+  return new Set((library.categories ?? []).flatMap((category) => (category.presets ?? [])
+    .filter((preset) => names.has(`${category.label}\u0000${preset.label}`))
+    .map((preset) => preset.id)));
+}
+
+/** 导入预设时按分类合并，重复的（同名 + 同双语提示词）不重复入库。 */
+export function mergeImportedLibraryPresets(library, imported) {
+  const categories = library.categories ?? (library.categories = []);
+  const byName = new Map(categories.map((category) => [category.label, category]));
+  for (const item of imported) {
+    const label = String(item.label ?? "").trim();
+    if (!label) continue;
+    const categoryName = String(item.category ?? "未分类").trim() || "未分类";
+    let category = byName.get(categoryName);
+    if (!category) {
+      category = { id: makeLibraryId("category"), label: categoryName, label_i18n: item.category_i18n ?? "", presets: [] };
+      categories.push(category);
+      byName.set(categoryName, category);
+    }
+    const exists = category.presets.some((preset) => (
+      preset.label === label && preset.prompt_cn === String(item.prompt_cn ?? "") && preset.prompt_en === String(item.prompt_en ?? "")
+    ));
+    if (!exists) {
+      category.presets.push({
+        id: makeLibraryId("preset"), label, label_i18n: item.label_i18n ?? "",
+        thumbnail: item.thumbnail ?? "", prompt_cn: item.prompt_cn ?? "", prompt_en: item.prompt_en ?? "",
+      });
+    }
+  }
+  return library;
+}

@@ -9,6 +9,25 @@ from unittest.mock import patch
 from wosai_core import device_info
 
 
+class DeviceInfoCacheTests(unittest.TestCase):
+    def setUp(self):
+        device_info._cache.clear()
+        self.addCleanup(device_info._cache.clear)
+
+    def test_cache_timestamp_is_sampled_after_slow_factory(self):
+        clock = {"now": 100.0}
+
+        def slow_factory():
+            clock["now"] += 300.0  # factory takes longer than the static TTL
+            return "fresh"
+
+        with patch.object(device_info.time, "monotonic", lambda: clock["now"]):
+            self.assertEqual(device_info._cached("static", slow_factory), "fresh")
+            self.assertEqual(device_info._cache["static"][0], 400.0)
+            # Immediately after insertion the value must still be considered fresh.
+            self.assertEqual(device_info._cached("static", lambda: "stale"), "fresh")
+
+
 class DeviceInfoDirectoryLauncherTests(unittest.TestCase):
     def setUp(self):
         self.path = Path("C:/ComfyUI/output")

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { fixedHeight, secondRowShown } from "./size-select-layout.js";
 
 // 契约：尺寸选择节点的**第三种缩放方式 Fit（等比适配）**。
 //   三选一口径：Crop=先裁到目标比例再拉伸 / Fit=不变形不裁剪地等比装入目标框 / Scale=按倍数线性缩放。
@@ -121,15 +122,19 @@ test("the node height drops a tier when the second row folds away", () => {
     // height:100% 的弹性列 ⇒ 定高一旦高于内容自然高度，底部就空出一条。
     // 内容自然高度实测：预设 239（第二行收起）/ 271（显示）；自定义 163 / 195，
     // 第二行本身高 24px + 8px 上间距 = 32px。故高度必须分四档，档差恰为 32。
-    const fn = sizeSelectJs.match(/function _ssSecondRowShown\(method\) \{[\s\S]*?\n\}/);
-    assert.ok(fn, "_ssSecondRowShown not found");
-    assert.match(fn[0], /return method === "Scale" \|\| method === "Fit";/);
+    // 行为断言：直接调用生产用的纯函数，避免「源码字面量不变但语义已变」的假绿。
+    assert.equal(secondRowShown("Scale"), true);
+    assert.equal(secondRowShown("Fit"), true);
+    for (const method of ["Crop", "", undefined]) {
+        assert.equal(secondRowShown(method), false, `${method} 不该显示第二行`);
+    }
 
-    const tiers = sizeSelectJs.match(
-        /return manual \? \(secondRow \? (\d+) : (\d+)\) : \(secondRow \? (\d+) : (\d+)\);/
-    );
-    assert.ok(tiers, "getFixedHeight 必须按 (manual, secondRow) 分四档");
-    const [manShown, manHidden, preShown, preHidden] = tiers.slice(1).map(Number);
+    const [manShown, manHidden, preShown, preHidden] = [
+        fixedHeight(true, true),
+        fixedHeight(true, false),
+        fixedHeight(false, true),
+        fixedHeight(false, false),
+    ];
     // 各档 = 174（固定占用）+ 内容自然高 + 4px 余量
     assert.equal(preHidden, 174 + 239 + 4, "预设·收起档应贴内容自然高");
     assert.equal(preShown, 174 + 271 + 4, "预设·显示档应贴内容自然高");

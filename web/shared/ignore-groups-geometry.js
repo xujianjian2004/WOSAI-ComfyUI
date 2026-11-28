@@ -41,3 +41,24 @@ export function rectangleInside(inner, outer) {
         && inner[0] + inner[2] <= outer[0] + outer[2]
         && inner[1] + inner[3] <= outer[1] + outer[3];
 }
+
+// ── 节点尺寸策略（供 ignore-groups.js 与契约测试共用） ──
+
+/** 两代前端 DOM widget 宿主内缩不同，取较大常量避免创建期模式探测恒假。 */
+export const IG_WIDGET_HOST_INSET = 20;
+
+export function scaledDimensions(contentWidth, contentHeight, scale, inset, padY = 0) {
+    const s = scale > 0 ? scale : 1;
+    return [
+        Math.round((contentWidth + inset) * s),
+        Math.round((contentHeight + padY) * s),
+    ];
+}
+
+/** 只抬升、不收缩：拖拽 / 工作流恢复不得把节点压到内容宽度以下。 */
+export function liftToMinimum(current, [minWidth, minHeight]) {
+    return [
+        Math.max(Number(current?.[0]) || 0, minWidth),
+        Math.max(Number(current?.[1]) || 0, minHeight),
+    ];
+}

@@ -2,48 +2,34 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { CFG_VER, createDefaults, createPresets, migrateConfig } from "./link-fx-defaults.js";
 
 // 契约：默认状态下连线必须是 ComfyUI 官方渲染效果。
-// 背景：现行前端（1.5x）的 renderLink 第 7 参（color）传 null，由内部 linkRenderer
-// 按数据类型着色并绘制贝塞尔曲线。历史实现把 color 无条件回填成自定义色，并把造型
-// 默认设为「圆角直角」，导致所有连线被压成单一颜色的折线 —— 与官方默认明显不同。
+// 默认值与迁移已抽成纯函数，这里直接调用行为；只有无法纯化的 renderLink
+// 包装分支仍保留必要的源码断言（原生透传 / 不回填 color）。
 function source(relativePath) {
     return fs.readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), "utf8");
 }
 
 const LINK_FX = source("../link-fx.js");
-
-function defBlock() {
-    const match = LINK_FX.match(/const DEF = \{([\s\S]*?)\n\};/);
-    assert.ok(match, "link-fx.js 中找不到 DEF 配置块");
-    return match[1];
-}
-
-function presetBlock() {
-    const match = LINK_FX.match(/const PRESETS = \{([\s\S]*?)\n\};/);
-    assert.ok(match, "link-fx.js 中找不到 PRESETS 配置块");
-    return match[1];
-}
+const DEF = createDefaults("#default", "#highlight");
+const PRESETS = createPresets("#default", "#highlight");
 
 test("默认配置不接管连线造型：route 为 official default", () => {
-    const def = defBlock();
-    assert.match(def, /\broute:\s*"default"/, "DEF.route 必须为 default（官方贝塞尔）");
-    assert.doesNotMatch(def, /\broute:\s*"(round|ortho|straight)"/, "DEF.route 不得使用自绘造型");
+    assert.equal(DEF.route, "default", "DEF.route 必须为 default（官方贝塞尔）");
+    assert.notEqual(DEF.route, "round", "DEF.route 不得使用自绘造型");
 });
 
 test("默认配置不改变连线配色与透明度", () => {
-    const def = defBlock();
-    assert.match(def, /\bhlOn:\s*false/, "DEF.hlOn 必须为 false，否则会弱化非选中连线");
-    assert.match(def, /\bon:\s*false/, "DEF.on 必须为 false，否则立即接管本体绘制");
-    assert.match(def, /\blinkAlpha:\s*100/, "DEF.linkAlpha 必须为 100");
+    assert.equal(DEF.hlOn, false, "DEF.hlOn 必须为 false，否则会弱化非选中连线");
+    assert.equal(DEF.on, false, "DEF.on 必须为 false，否则立即接管本体绘制");
+    assert.equal(DEF.linkAlpha, 100);
 });
 
 test("两种风格预设都不改写走线路径", () => {
-    const presets = presetBlock();
-    const routes = [...presets.matchAll(/\broute:\s*"([^"]+)"/g)].map((m) => m[1]);
-    assert.ok(routes.length >= 2, "PRESETS 应同时给出 global / enhance 两套预设");
-    for (const route of routes) {
-        assert.equal(route, "default", `预设 route 必须为 default，实为 ${route}`);
+    assert.deepEqual(Object.keys(PRESETS), ["global", "enhance"]);
+    for (const preset of Object.values(PRESETS)) {
+        assert.equal(preset.route, "default", `预设 route 必须为 default，实为 ${preset.route}`);
     }
 });
 
@@ -71,15 +57,17 @@ test("纯默认路径逐字透传原生 renderLink", () => {
 });
 
 test("旧配置一次性迁回官方默认（可回退的版本闸门）", () => {
-    assert.match(LINK_FX, /const CFG_VER = (\d+);/, "缺少配置版本常量");
-    const ver = Number(LINK_FX.match(/const CFG_VER = (\d+);/)[1]);
-    assert.ok(ver >= 3, "CFG_VER 应 >= 3（旧默认值时代为 2）");
-    assert.match(LINK_FX, /if \(!\(saved\.uiVer >= CFG_VER\)\)/, "缺少旧配置迁移闸门");
-    // 迁移必须把三个会改变观感的字段归位
-    const migrate = LINK_FX.match(/if \(!\(saved\.uiVer >= CFG_VER\)\) \{([\s\S]*?)\n {8}\}/);
-    assert.ok(migrate, "迁移分支体找不到");
+    assert.ok(CFG_VER >= 3, "CFG_VER 应 >= 3（旧默认值时代为 2）");
+    const old = { ...DEF, route: "round", hlOn: true, on: true, linkAlpha: 13, uiVer: 2, speed: 7 };
+    const migrated = migrateConfig({ ...old }, DEF, old.uiVer);
     for (const key of ["route", "hlOn", "on", "linkAlpha"]) {
-        assert.match(migrate[1], new RegExp(`merged\\.${key} = DEF\\.${key};`), `迁移应复位 ${key}`);
+        assert.equal(migrated[key], DEF[key], `迁移应复位 ${key}`);
     }
-    assert.match(LINK_FX, /merged\.uiVer = CFG_VER;/, "迁移后必须写回版本号，否则每次加载都会重置");
+    assert.equal(migrated.uiVer, CFG_VER, "迁移后必须写回版本号，否则每次加载都会重置");
+    assert.equal(migrated.speed, 7, "用户显式改过的其它字段必须保留");
+
+    // 已迁移过的配置不被再次重置
+    const current = { ...old, uiVer: CFG_VER, route: "default" };
+    assert.equal(migrateConfig({ ...current }, DEF, current.uiVer).speed, 7);
+    assert.equal(migrateConfig({ ...current, route: "wave" }, DEF, CFG_VER).route, DEF.route);
 });

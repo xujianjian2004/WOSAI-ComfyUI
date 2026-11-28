@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 from typing import Any
 
@@ -15,6 +16,26 @@ try:
     from nodes import PreviewImage
 except ImportError:  # Unit-test environments without a full ComfyUI runtime.
     PreviewImage = object
+
+
+def _safe_float(value: Any, default: float = 0.0, low: float = 0.0, high: float = 1.0) -> float:
+    """Coerce JSON numbers to a clamped finite float; bad input falls back."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return default
+    number = float(value)
+    if not math.isfinite(number):
+        return default
+    return min(max(number, low), high)
+
+
+def _safe_int(value: Any, default: int = 0, low: int = 0) -> int:
+    """Coerce JSON numbers to a clamped finite int; bad input falls back."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return default
+    number = float(value)
+    if not math.isfinite(number):
+        return default
+    return max(low, int(number))
 
 
 def _parse_annotation(raw: str) -> dict[str, Any]:
@@ -32,14 +53,14 @@ def _parse_annotation(raw: str) -> dict[str, Any]:
     if not isinstance(value, dict):
         return empty
     result = empty.copy()
-    result["frame_index"] = max(0, int(value.get("frame_index", 0) or 0))
+    result["frame_index"] = _safe_int(value.get("frame_index", 0))
     for key in ("positive", "negative"):
         items = value.get(key, [])
         if isinstance(items, list):
             result[key] = [
                 {
-                    "x": max(0.0, min(1.0, float(item.get("x", 0)))),
-                    "y": max(0.0, min(1.0, float(item.get("y", 0)))),
+                    "x": _safe_float(item.get("x", 0)),
+                    "y": _safe_float(item.get("y", 0)),
                 }
                 for item in items[:256]
                 if isinstance(item, dict)
@@ -48,10 +69,10 @@ def _parse_annotation(raw: str) -> dict[str, Any]:
     if isinstance(boxes, list):
         result["boxes"] = [
             {
-                "x": max(0.0, min(1.0, float(item.get("x", 0)))),
-                "y": max(0.0, min(1.0, float(item.get("y", 0)))),
-                "w": max(0.0, min(1.0, float(item.get("w", 0)))),
-                "h": max(0.0, min(1.0, float(item.get("h", 0)))),
+                "x": _safe_float(item.get("x", 0)),
+                "y": _safe_float(item.get("y", 0)),
+                "w": _safe_float(item.get("w", 0)),
+                "h": _safe_float(item.get("h", 0)),
             }
             for item in boxes[:128]
             if isinstance(item, dict)
@@ -94,7 +115,8 @@ class WOSAI_PointsEditor(PreviewImage):
 
     @classmethod
     def VALIDATE_INPUTS(cls, image: "torch.Tensor | None" = None, annotation_json: str = "", preview_scale: float = 0.75, **kwargs: Any) -> "bool | str":
-        if not 0.1 <= float(preview_scale) <= 1.0:
+        scale = _safe_float(preview_scale, default=-1.0, low=-1.0, high=2.0)
+        if not 0.1 <= scale <= 1.0:
             return "preview_scale must be between 0.1 and 1.0"
         _parse_annotation(annotation_json)
         return True
@@ -129,7 +151,7 @@ class WOSAI_PointsEditor(PreviewImage):
             y2 = int(round(min(1.0, item["y"] + item["h"]) * height))
             boxes.append([x1, y1, x2, y2])
 
-        scale = float(preview_scale)
+        scale = _safe_float(preview_scale, default=0.75, low=0.1, high=1.0)
         preview = image
         if scale < 0.999:
             preview = torch.nn.functional.interpolate(

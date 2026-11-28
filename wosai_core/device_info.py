@@ -37,14 +37,15 @@ def _error(error: Exception | str, fallback: str = "") -> dict[str, Any]:
 
 def _cached(name: str, factory: Callable[[], Any], force: bool = False) -> Any:
     ttl = _CACHE_TTLS[name]
-    now = time.monotonic()
     with _cache_lock:
         entry = _cache.get(name)
-        if not force and entry and now - entry[0] < ttl:
+        # Timestamp must be sampled after the factory: on a slow first call a
+        # pre-factory value can already be older than the TTL at insertion.
+        if not force and entry and time.monotonic() - entry[0] < ttl:
             return entry[1]
     value = factory()
     with _cache_lock:
-        _cache[name] = (now, value)
+        _cache[name] = (time.monotonic(), value)
     return value
 
 
@@ -390,6 +391,10 @@ def setup_routes() -> None:
 
     @routes.get("/wosai/device_info")
     async def wosai_device_info(request: Any) -> web.Response:
+        # refresh=all triggers subprocesses and disk probes; treat this GET like
+        # the mutating routes instead of leaving it open to cross-site pages.
+        if not is_same_origin_request(request):
+            return web.json_response({"error": "cross-origin request rejected"}, status=403)
         refresh = request.rel_url.query.get("refresh", "")
         force = refresh == "all"
         dynamic_force = refresh in {"all", "dynamic"}

@@ -32,6 +32,8 @@ import {
     nodeBounds,
     rectangleInside,
     rectanglesOverlap,
+    scaledDimensions as computeScaledDimensions,
+    liftToMinimum,
 } from "./shared/ignore-groups-geometry.js";
 
 /* ── 动态注入 WOSAI 公共样式与本节点样式 ──
@@ -39,7 +41,7 @@ import {
    因此由 JS 自行确保样式表注入，避免 UI 渲染为无样式原生元素。 */
 (function ensureIgnoreGroupsCSS() {
     ensureWosaiStyles([
-        ["wosai-ignore-groups-css", new URL("./styles/ignore-groups.css?v=8", import.meta.url).href]
+        ["wosai-ignore-groups-css", new URL("./styles/ignore-groups.css?v=9", import.meta.url).href]
     ]);
 })();
 
@@ -229,10 +231,7 @@ function buildWosaiIgnoreGroupsUI(node) {
     function scaledSize() {
         const s = (igScale && igScale > 0) ? igScale : 1;
         const padY = isNodes20Mode() ? 2 * _igResolveLen("--ws-ig-node-body-padding-y") : 0;
-        return [
-            Math.round((calcWidth() + IG_WIDGET_HOST_INSET) * s),
-            Math.round((calcHeight() + padY) * s),
-        ];
+        return computeScaledDimensions(calcWidth(), calcHeight(), s, IG_WIDGET_HOST_INSET, padY);
     }
 
     /*
@@ -257,10 +256,7 @@ function buildWosaiIgnoreGroupsUI(node) {
     if (typeof _origSetSizeFn === "function") {
         node.setSize = function (size) {
             const min = scaledSize();
-            return _origSetSizeFn.call(this, [
-                Math.max(Number(size?.[0]) || 0, min[0]),
-                Math.max(Number(size?.[1]) || 0, min[1]),
-            ]);
+            return _origSetSizeFn.call(this, liftToMinimum(size, min));
         };
     }
 
@@ -309,10 +305,7 @@ function buildWosaiIgnoreGroupsUI(node) {
         node.minSize = [minWidth, minHeight];
         _igApplyDomMinSize(minWidth, minHeight);
 
-        const current = node.size || [0, 0];
-        const nextWidth = Math.max(current[0] || 0, minWidth);
-        const nextHeight = Math.max(current[1] || 0, minHeight);
-        _igSetNodeSize([nextWidth, nextHeight]);
+        _igSetNodeSize(liftToMinimum(node.size, [minWidth, minHeight]));
     }
 
     /* 应用整体缩放：内层 contentEl 用 CSS zoom 放大，node.size 同步按常量重算。

@@ -29,7 +29,7 @@
 from __future__ import annotations
 
 import os
-import uuid
+import time
 from pathlib import Path
 from typing import Any
 
@@ -84,6 +84,26 @@ def _temp_directory() -> Path | None:
         return Path(_folder_paths().get_temp_directory())
     except Exception:
         return None
+
+
+# 固定文件名覆盖写，避免长会话里每次比较都留下一个 UUID 文件；
+# 历史 UUID 文件和崩溃残留按 mtime 过期清理。
+_COMPARE_FILE_PREFIX = "wosai_compare_"
+_STALE_COMPARE_MAX_AGE = 24 * 60 * 60
+
+
+def _prune_stale_compare_files(directory: Path) -> None:
+    cutoff = time.time() - _STALE_COMPARE_MAX_AGE
+    try:
+        entries = list(directory.glob(f"{_COMPARE_FILE_PREFIX}*"))
+    except OSError:
+        return
+    for entry in entries:
+        try:
+            if entry.is_file() and entry.stat().st_mtime < cutoff:
+                entry.unlink()
+        except OSError:
+            continue
 
 
 # ── 类型判定 ──
@@ -282,13 +302,14 @@ def _write_image_file(tensor: Any, side: str) -> dict[str, Any] | None:
     directory = _temp_directory()
     if directory is None:
         return None
+    _prune_stale_compare_files(directory)
     try:
         frame = tensor.detach().cpu().float().numpy()
         frame = np.nan_to_num(frame, nan=0.0, posinf=1.0, neginf=0.0)
         frame = np.clip(frame * 255.0, 0.0, 255.0).astype(np.uint8)
         if frame.ndim == 3 and frame.shape[-1] == 1:
             frame = frame[..., 0]
-        filename = f"wosai_compare_{side}_{uuid.uuid4().hex}.png"
+        filename = f"wosai_compare_{side}.png"
         Image.fromarray(frame).save(directory / filename, compress_level=4)
     except Exception:
         return None
@@ -445,7 +466,8 @@ def save_video_preview(value: Any, side: str) -> dict[str, Any]:
     directory = _temp_directory()
     if directory is None:
         return unknown_preview()
-    filename = f"wosai_compare_{side}_{uuid.uuid4().hex}.mp4"
+    _prune_stale_compare_files(directory)
+    filename = f"wosai_compare_{side}.mp4"
     target = directory / filename
     try:
         if source is not None:

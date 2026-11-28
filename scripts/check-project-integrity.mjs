@@ -109,9 +109,34 @@ for (const key of ["js", "css"]) {
     if (new Set(normalized).size !== normalized.length) {
         issues.push(`extension.json contains duplicate ${key} resources`);
     }
-    for (const resource of normalized) {
-        if (!await exists(path.join(ROOT, resource))) {
-            issues.push(`extension.json references missing resource ${resource}`);
+    for (const [index, resource] of resources.entries()) {
+        const versionMatch = /\?v=(\d+)$/.exec(resource);
+        if (!versionMatch) {
+            issues.push(`extension.json ${key}[${index}] has no ?v cache buster: ${resource}`);
+            continue;
+        }
+        if (!await exists(path.join(ROOT, normalized[index]))) {
+            issues.push(`extension.json references missing resource ${normalized[index]}`);
+            continue;
+        }
+        // Secondary references (e.g. dom-widget.js loading wosai-variables.css)
+        // must carry the same version as the manifest entry, otherwise one
+        // source gets bumped and the other silently serves a stale file.
+        const basename = path.basename(normalized[index]);
+        const pattern = new RegExp(
+            `${basename.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\$&")}\\?v=(\\d+)`,
+            "g",
+        );
+        for (const [file, source] of sources) {
+            if (!relative(file).startsWith("web/") || !/\.(?:js|mjs)$/.test(file)) continue;
+            for (const match of source.matchAll(pattern)) {
+                if (match[1] !== versionMatch[1]) {
+                    issues.push(
+                        `${relative(file)} references ${basename}?v=${match[1]} `
+                        + `but extension.json has ?v=${versionMatch[1]}`,
+                    );
+                }
+            }
         }
     }
 }

@@ -210,6 +210,16 @@ class HttpRouteIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await response.json(), payload)
         collect.assert_called_once_with(False, True)
 
+    async def test_device_info_rejects_cross_origin_request(self):
+        response = await self.client.get(
+            "/wosai/device_info?refresh=all",
+            headers={
+                "Origin": "https://example.invalid",
+                "Sec-Fetch-Site": "cross-site",
+            },
+        )
+        self.assertEqual(response.status, 403)
+
     async def test_open_path_rejects_cross_origin_request(self):
         response = await self.client.post(
             "/wosai/device_info/open_path",

@@ -34,6 +34,12 @@ for (const [source, value] of Object.entries({
 assert.match(pyproject, new RegExp(`authors\\s*=\\s*\\[[\\s\\S]*name\\s*=\\s*"${expectedAuthor}"`));
 assert.match(pyproject, new RegExp(`PublisherId\\s*=\\s*"${expectedAuthor}"`));
 assert.match(read("LICENSE"), new RegExp(`Copyright \\(c\\) \\d{4} ${expectedAuthor}`));
-assert.match(read("README.md"), /\bv2\.1\b/);
+// Keep the README badge tied to the version source of truth; the old
+// hard-coded /v2.1/ check stayed green for every 2.1.x release.
+assert.match(
+    read("README.md"),
+    new RegExp(`\\bv${version.replaceAll(".", "\\.")}\\b`),
+    "README must advertise the current version",
+);
 
 console.log(`version/author check passed: ${version} / ${expectedAuthor}`);

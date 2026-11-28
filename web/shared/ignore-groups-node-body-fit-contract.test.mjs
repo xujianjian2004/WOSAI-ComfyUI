@@ -42,8 +42,8 @@ test("setSize 入口硬夹取到当前最小尺寸，且清理时恢复", () => 
     const wrap = IG.match(/node\.setSize = function \(size\) \{([\s\S]*?)\n {8}\};/);
     assert.ok(wrap, "找不到 setSize 包装实现");
     assert.match(wrap[1], /const min = scaledSize\(\);/, "夹取基准必须是当前缩放档的尺寸");
-    assert.match(wrap[1], /Math\.max\(Number\(size\?\.\[0\]\) \|\| 0, min\[0\]\)/);
-    assert.match(wrap[1], /Math\.max\(Number\(size\?\.\[1\]\) \|\| 0, min\[1\]\)/);
+    assert.match(wrap[1], /liftToMinimum\(size, min\)/,
+        "夹取必须走共享纯函数，避免与 _igEnsureMinimumSize 两套口径");
     assert.match(wrap[1], /_origSetSizeFn\.call\(this,/);
     assert.match(IG, /if \(_origSetSizeFn\) node\.setSize = _origSetSizeFn;/,
         "节点销毁时必须恢复原实现");

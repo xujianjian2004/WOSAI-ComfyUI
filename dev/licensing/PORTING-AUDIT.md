@@ -49,7 +49,7 @@
 
 - `web/shared/graph-utils.js` 仅被 `web/auto-connect.js` 引用（同源）
 - `web/auto-connect.js`、`web/performance-mode.js`、`web/ignore-groups.js` 仅由 `extension.json` 作为入口加载；`hub-bar.js` 中以字符串形式持有 `autoConnect: "./auto-connect.js"` 的模块路径（运行时动态 import）
-- **没有任何 MIT 文件 `import` 这 5 个文件** → 不存在 GPL 反向传染
+- **没有任何 MIT 文件 `import` 这 4 个文件** → 不存在 GPL 反向传染
 
 因此「这 4 个文件标为 GPL-3.0、项目主体保持 MIT」在技术上是可行的。方向正确性：MIT 代码可被 GPL 文件引用（MIT → GPL 兼容），反之不可。
 
@@ -57,11 +57,11 @@
 
 | 方案 | 内容 | 合规性 | 功能损失 | 工作量 |
 |---|---|---|---|---|
-| A | 5 个文件标 GPL-3.0-or-later + 完整署名，项目主体仍 MIT | 100% | 无 | 小 |
-| B | 5 个文件全部 clean-room 重写，项目保持纯 MIT | 高（非零残留） | 无 | 极大（数千行，含复杂图遍历与画布渲染 hook） |
+| A | 4 个文件标 GPL-3.0-or-later + 完整署名，项目主体仍 MIT | 100% | 无 | 小 |
+| B | 4 个文件全部 clean-room 重写，项目保持纯 MIT | 高（非零残留） | 无 | 极大（数千行，含复杂图遍历与画布渲染 hook） |
 | C | 混合：KJNodes 4 个走 GPL，`ignore-groups.js` 走 clean-room 重写 | 100% | 无 | 中 |
 | D | 全项目改为 GPL-3.0 | 100% | 无 | 小 |
-| E | 移除这 5 项功能 | 100% | 5 项功能 | 中 |
+| E | 移除这 4 项功能 | 100% | 4 项功能 | 中 |
 
 ## 七、回归防线
 

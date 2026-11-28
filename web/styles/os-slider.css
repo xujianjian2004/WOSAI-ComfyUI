@@ -121,6 +121,10 @@
   box-shadow: var(--ws-os-shadow-active);
 }
 .os-track-wrap.active {
+  /* Derived colours are resolved here, not in :root, so panel-level themes
+     can still override --ws-accent / --os-active-color. */
+  --ws-os-ring-active: 0 0 0 var(--ws-os-ring-inner-w) var(--ws-surface-3),
+    0 0 0 var(--ws-os-ring-outer-w) var(--os-active-color, var(--ws-accent));
   box-shadow: var(--ws-os-ring-active);
 }
 .os-track-wrap.dim { opacity: var(--ws-os-dim-opacity); }
@@ -280,6 +284,8 @@
   filter: brightness(1.08);
 }
 .os-track-wrap.dragging {
+  --ws-os-shadow-dragging: 0 0 0 var(--ws-os-ring-outer-w) var(--os-active-color, var(--ws-accent)),
+    0 0 var(--ws-os-drag-glow) color-mix(in srgb, var(--ws-accent) 25%, transparent);
   box-shadow: var(--ws-os-shadow-dragging);
   transition: box-shadow var(--ws-transition-slow);
 }

@@ -42,8 +42,14 @@ if (extension.version !== packageJson.version) {
         `extension/package version mismatch: ${extension.version} / ${packageJson.version}`,
     );
 }
-if (!changelog.includes(`## [${packageJson.version}]`)) {
-    issues.push(`CHANGELOG.md has no ${packageJson.version} release section`);
+// The newest section must be the shipped version. A mere "contains" check
+// stayed green forever because the previous 2.1.0 section was never removed.
+const firstChangelogVersion = /^##\s+\[([^\]]+)\]/m.exec(changelog)?.[1];
+if (firstChangelogVersion !== packageJson.version) {
+    issues.push(
+        `CHANGELOG.md newest section ${firstChangelogVersion ?? "(none)"} `
+        + `!= package version ${packageJson.version}`,
+    );
 }
 if (!/Classic/.test(checklist) || !/Nodes 2\.0/.test(checklist)) {
     issues.push("release checklist must cover both Classic and Nodes 2.0");

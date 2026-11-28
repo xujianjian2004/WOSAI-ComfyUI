@@ -6,6 +6,11 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import {
+    IG_WIDGET_HOST_INSET,
+    liftToMinimum,
+    scaledDimensions,
+} from "./ignore-groups-geometry.js";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const SOURCE = fs.readFileSync(path.join(ROOT, "ignore-groups.js"), "utf8");
@@ -54,12 +59,14 @@ test("_applyScale 仍应先设置 minSize / DOM 最小约束，再写精确尺�
         "必须先设 minSize/DOM 约束，再写精确尺寸，保证 Nodes 2.0 外框尊重下限");
 });
 
-test("_igEnsureMinimumSize 保持「只抬升、不收缩」的语义不变", () => {
+test("尺寸夹取保持「只抬升、不收缩」语义（行为断言）", () => {
     assert.ok(ENSURE_MIN_BODY, "必须能抽取出 _igEnsureMinimumSize 函数体");
-    assert.match(ENSURE_MIN_BODY, /Math\.max\(current\[0\]\s*\|\|\s*0,\s*minWidth\)/,
-        "宽度必须取 max(current, min)，即只抬升");
-    assert.match(ENSURE_MIN_BODY, /Math\.max\(current\[1\]\s*\|\|\s*0,\s*minHeight\)/,
-        "高度必须取 max(current, min)，即只抬升");
+    assert.match(ENSURE_MIN_BODY, /liftToMinimum\(/, "最小尺寸约束必须走共享纯函数");
+    assert.deepEqual(liftToMinimum([100, 80], [120, 60]), [120, 80]);
+    assert.deepEqual(liftToMinimum([400, 500], [120, 60]), [400, 500]);
+    assert.deepEqual(liftToMinimum(undefined, [120, 60]), [120, 60]);
+    assert.deepEqual(scaledDimensions(375, 200, 2, IG_WIDGET_HOST_INSET, 4), [790, 408]);
+    assert.deepEqual(scaledDimensions(375, 200, 0, IG_WIDGET_HOST_INSET), [395, 200]);
 });
 
 function extractSliderHandler(code, eventName) {

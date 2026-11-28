@@ -39,7 +39,7 @@ web/ignore-groups.js         衍生自 Goohaitools-comfyui (goohai)     web/js/n
 完整 GPL-3.0 条款见同目录 `LICENSE-GPL-3.0`。
 完整署名、出处与审计记录见 `THIRD-PARTY-NOTICES.md`。
 
-This project is licensed under the MIT License, EXCEPT for the five files listed
+This project is licensed under the MIT License, EXCEPT for the four files listed
 above, which are derivative works of GPL-3.0 licensed projects and are therefore
 licensed under GPL-3.0-or-later. See `LICENSE-GPL-3.0` for the full terms and
 `THIRD-PARTY-NOTICES.md` for attribution.

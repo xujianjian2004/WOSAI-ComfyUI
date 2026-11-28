@@ -3,7 +3,7 @@ import { t, applyNodeDefTranslation, onLangChange } from "./shared/i18n.js";
 import { getWOSAIVarNum } from "./shared/shared-utils.js";
 import { addSizedDOMWidget } from "./shared/dom-widget.js";
 import { parsePresetImport, serializePresetExport, serializePresetJson } from "./shared/preset-transfer-engine.js";
-import { NODE_CATEGORY_LIMIT, NODE_PRESET_LIMIT, loadPresetLibrary, makeLibraryId, savePresetLibrary, selectedSnapshot } from "./shared/preset-library-api.js";
+import { NODE_CATEGORY_LIMIT, NODE_PRESET_LIMIT, loadPresetLibrary, mergeImportedLibraryPresets, savePresetLibrary, selectedLibraryIds, selectedSnapshot } from "./shared/preset-library-api.js";
 import { quickToast } from "./shared/toast.js";
 import { ghostWidget, hideEl, hideWidgetRow, injectGlobalHideCSS } from "./shared/nodes2-hide.js";
 
@@ -850,40 +850,6 @@ function startInlineCategoryRename(node, category, button) {
   labelInput.addEventListener("blur", () => finish(true));
   labelInput.focus();
   labelInput.select();
-}
-
-function selectedLibraryIds(library, presets) {
-  const savedIds = new Set(presets.map((preset) => preset.library_id).filter(Boolean));
-  if (savedIds.size) return savedIds;
-  const names = new Set(presets.map((preset) => `${preset.category}\u0000${preset.label}`));
-  return new Set((library.categories ?? []).flatMap((category) => (category.presets ?? [])
-    .filter((preset) => names.has(`${category.label}\u0000${preset.label}`))
-    .map((preset) => preset.id)));
-}
-
-function mergeImportedLibraryPresets(library, imported) {
-  const categories = library.categories ?? (library.categories = []);
-  const byName = new Map(categories.map((category) => [category.label, category]));
-  for (const item of imported) {
-    const label = String(item.label ?? "").trim();
-    if (!label) continue;
-    const categoryName = String(item.category ?? "未分类").trim() || "未分类";
-    let category = byName.get(categoryName);
-    if (!category) {
-      category = { id: makeLibraryId("category"), label: categoryName, label_i18n: item.category_i18n ?? "", presets: [] };
-      categories.push(category);
-      byName.set(categoryName, category);
-    }
-    const exists = category.presets.some((preset) => (
-      preset.label === label && preset.prompt_cn === String(item.prompt_cn ?? "") && preset.prompt_en === String(item.prompt_en ?? "")
-    ));
-    if (!exists) {
-      category.presets.push({
-        id: makeLibraryId("preset"), label, label_i18n: item.label_i18n ?? "",
-        thumbnail: item.thumbnail ?? "", prompt_cn: item.prompt_cn ?? "", prompt_en: item.prompt_en ?? "",
-      });
-    }
-  }
 }
 
 async function openPresetLibrary(node) {

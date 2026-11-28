@@ -159,7 +159,7 @@
   white-space: nowrap;
   margin-right: var(--ws-gap-md);
   transition: opacity var(--ws-transition);
-  color: var(--ws-tag-on-text);
+  color: var(--ws-text);
 }
 
 /* 列表项左侧顺序序号徽章（代表当前可见列表中的序号） */
@@ -212,7 +212,7 @@
   width: var(--ws-ig-knob-size);
   height: var(--ws-ig-knob-size);
   border-radius: var(--ws-radius-full);
-  background: var(--ws-toggle-knob-off);
+  background: var(--ws-text);
   position: absolute;
   top: var(--ws-ig-knob-pad);
   left: var(--ws-ig-knob-off-l);
@@ -226,7 +226,7 @@
 
 .wosai-ig-toggle.on .wosai-ig-knob {
   left: var(--ws-ig-knob-on-l);
-  background: var(--ws-toggle-knob-on);
+  background: var(--ws-text-on-accent);
 }
 
 /* 行末定位按钮：幽灵图标，hover 显主色 */

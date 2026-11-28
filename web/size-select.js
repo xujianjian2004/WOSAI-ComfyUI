@@ -3,6 +3,7 @@ import { api } from "../../scripts/api.js";
 import { t, applyNodeDefTranslation, onLangChange } from "./shared/i18n.js";
 import { WOSAI_COPYRIGHT } from "./shared/constants.js";
 import { getWOSAIVar } from "./shared/shared-utils.js";
+import { secondRowShown, fixedHeight } from "./shared/size-select-layout.js";
 
 async function loadResolutionData() {
     const response = await fetch(new URL("./data/resolutions.json", import.meta.url));
@@ -111,12 +112,8 @@ const _RES_LABEL_MAP = {
 //   内容自然高度：预设 239（第二行收起）/ 271（显示）；自定义 163 / 195。
 //   第二行（缩放滑条 / 适配边）只有 Scale 与 Fit 用得上，Crop 下整行收起
 //   ⇒ 该状态高度随之降一档，各档 = 174 + 自然高 + 4px 余量。
-function _ssSecondRowShown(method) {
-    return method === "Scale" || method === "Fit";
-}
-function getFixedHeight(manual, secondRow) {
-    return manual ? (secondRow ? 373 : 341) : (secondRow ? 449 : 417);
-}
+const _ssSecondRowShown = secondRowShown;
+const getFixedHeight = fixedHeight;
 
 // 紧致 viewBox：SVG 恰好包住线框（无内边空隙），icon 与文字间距即真实 gap，
 // 组团在按钮内真正居中（旧版固定方形画布导致 icon 两侧有幽灵空白、视觉偏移）

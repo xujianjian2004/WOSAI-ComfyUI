@@ -1,5 +1,5 @@
 {
-  "note": "CSS/JS 规范欠账棘轮基线：仅当问题数超过此基线时 lint 才失败。修复后运行 node scripts/lint-wosai-css.cjs --update-baseline 下调。",
+  "note": "CSS/JS 规范欠账棘轮基线：仅当问题数超过此基线时 lint 才失败。按文件/类型/严重度冻结，--update-baseline 只允许下调。",
   "total": 58,
   "bySeverity": {
     "严重": 26,
@@ -9,5 +9,9 @@
   "byType": {
     "硬编码颜色": 26,
     "硬编码尺寸": 32
+  },
+  "byFile": {
+    "web/styles/preset-prompt.css": 34,
+    "web/preset-prompt.js": 24
   }
 }

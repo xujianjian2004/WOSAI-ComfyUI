@@ -16,15 +16,62 @@ jobs:
         with:
           node-version: 20
           cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      # quality now includes test:python; install the real ComfyUI runtime
+      # modules so the skipIf guards cannot hide a regression.
+      - run: python -m pip install "aiohttp>=3.9,<4" "Pillow>=10"
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: npm ci
       - run: npm run quality
 
   python:
     runs-on: ubuntu-latest
+    env:
+      WOSAI_REQUIRE_RUNTIME_DEPS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: python -m pip install "aiohttp>=3.9,<4"
+      - run: python -m pip install "aiohttp>=3.9,<4" "Pillow>=10"
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      # Fails loudly if a skipIf guard silently hides a regression.
       - run: python -m unittest discover -s tests -p "test_*.py" -v
+
+  ui:
+    runs-on: ubuntu-latest
+    env:
+      COMFYUI_PATH: ${{ github.workspace }}/ComfyUI
+      COMFY_URL: http://127.0.0.1:8188
+      COMFY_START_CMD: python "${{ github.workspace }}/ComfyUI/main.py"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: WOSAI-ComfyUI
+      - uses: actions/checkout@v4
+        with:
+          repository: comfyanonymous/ComfyUI
+          path: ComfyUI
+      - name: Install plugin into ComfyUI custom_nodes
+        run: |
+          mkdir -p ComfyUI/custom_nodes
+          ln -s ../../WOSAI-ComfyUI ComfyUI/custom_nodes/WOSAI-ComfyUI
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install "aiohttp>=3.9,<4" "Pillow>=10"
+      - run: python -m pip install -r ComfyUI/requirements.txt
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu --force-reinstall
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: WOSAI-ComfyUI/package-lock.json
+      - run: npm ci
+        working-directory: WOSAI-ComfyUI
+      - run: npx playwright install --with-deps chrome
+        working-directory: WOSAI-ComfyUI
+      - run: npm run test:ui
+        working-directory: WOSAI-ComfyUI

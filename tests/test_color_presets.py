@@ -132,6 +132,39 @@ class ColorPresetPersistenceTests(unittest.TestCase):
 
         self.assertEqual(out, [])
 
+    def test_gradient_sanitizer_rejects_nonfinite_positions(self):
+        items = [{
+            "type": "grad2",
+            "dir": "↓",
+            "stops": [
+                {"hex": "#111111", "p": float("nan")},
+                {"hex": "#222222", "p": float("inf")},
+                {"hex": "#333333", "p": float("-inf")},
+            ],
+        }]
+
+        out = self.module._sanitize_gradient_list(items, "grad2", 10)
+
+        self.assertEqual([stop["p"] for stop in out[0]["stops"]], [0.0, 0.0])
+        json.dumps(out, allow_nan=False)  # must stay strict-JSON compatible
+
+    def test_save_refuses_nonstandard_json_numbers(self):
+        payload = {
+            "version": 2,
+            "recent": [],
+            "customSolid": [],
+            "customGrad2": [{
+                "type": "grad2",
+                "dir": "↓",
+                "stops": [{"hex": "#111111", "p": float("nan")}],
+            }],
+            "customGrad3": [],
+        }
+
+        with self.assertRaises(ValueError):
+            self.module._save(payload)
+        self.assertFalse(self.module._PRESETS_FILE.exists())
+
     def test_concurrent_saves_leave_one_complete_json_document(self):
         payloads = [
             {

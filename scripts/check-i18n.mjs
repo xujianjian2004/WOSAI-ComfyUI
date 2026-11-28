@@ -21,17 +21,7 @@ const LOCALES = ["zh", "en"];
 // fails on any *new* dead key, so this list can only shrink. Entries that stop
 // being unused must be deleted from here in the same change.
 const UNUSED_KEY_BASELINE = new Set([
-  "main.settingsCategories.About WOSAI",
-  "main.settingsCategories.Alignment Guides",
-  "main.settingsCategories.Auto Breathing",
-  "main.settingsCategories.Breathing Brightness",
-  "main.settingsCategories.Breathing Period",
-  "main.settingsCategories.Breathing Size",
-  "main.settingsCategories.Breathing Strength",
-  "main.settingsCategories.Breathing on Mouse Move",
-  "main.settingsCategories.Canvas Layout",
-  "main.settingsCategories.Color Assistant",
-  "main.settingsCategories.Copyright",
+                      "main.settingsCategories.Copyright",
   "main.settingsCategories.Glow Color",
   "main.settingsCategories.Highlight Border",
   "main.settingsCategories.Hold Mode",

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { hasCompareMedia, stageAspectRatio } from "./media-preview.js";
+import { hasCompareMedia, normalizeViewMode, stageAspectRatio } from "./media-preview.js";
 
 const read = (relative) => readFileSync(new URL(relative, import.meta.url), "utf8");
 
@@ -133,9 +133,15 @@ test("非滑动视图不裁剪 B 图层", () => {
 });
 
 test("视图状态持久化到 node.properties 并可回读", () => {
+    // 接线仍靠源码断言（没有 DOM 就无法纯函数化），但回读语义由行为验证：
+    // 存档里的合法模式原样恢复，缺失/未知值都必须落到可点击的 slide。
     assert.match(JS, /viewMode: normalizeViewMode\(node\.properties\.wosai_compare_view\)/);
     assert.match(JS, /node\.properties\.wosai_compare_view = next;/);
     assert.match(JS, /state\.viewMode = normalizeViewMode\(node\.properties\?\.wosai_compare_view\);/);
+    assert.equal(normalizeViewMode("side"), "side");
+    assert.equal(normalizeViewMode("stack"), "stack");
+    assert.equal(normalizeViewMode(undefined), "slide");
+    assert.equal(normalizeViewMode("auto"), "slide");
 });
 
 test("视图按钮由 COMPARE_VIEW_MODES 驱动，且文案走静态 i18n key", () => {
