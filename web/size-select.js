@@ -4,6 +4,7 @@ import { t, applyNodeDefTranslation, onLangChange } from "./shared/i18n.js";
 import { WOSAI_COPYRIGHT } from "./shared/constants.js";
 import { getWOSAIVar } from "./shared/shared-utils.js";
 import { secondRowShown, fixedHeight } from "./shared/size-select-layout.js";
+import { pinWidgetWidthToNode } from "./shared/dom-widget.js";
 
 async function loadResolutionData() {
     const response = await fetch(new URL("./data/resolutions.json", import.meta.url));
@@ -1081,7 +1082,10 @@ function buildUI(node) {
             return [w, getFixedHeight(isManual, _ssSecondRowShown(scmW?.value))];
         };
 
-        node.addDOMWidget("ss_ui", "ss_panel", wrap, { getMinHeight: function () { return 0; } });
+        const _ssDomWidget = node.addDOMWidget("ss_ui", "ss_panel", wrap, { getMinHeight: function () { return 0; } });
+        // 覆盖层宽度只认 node.size（见 pinWidgetWidthToNode）：wrap 是定宽内容，
+        // 容器一旦被前端写成 245 就会与节点卡片错位。
+        pinWidgetWidthToNode(_ssDomWidget, node);
 
         applyMode(isManual);
 

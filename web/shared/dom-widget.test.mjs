@@ -46,6 +46,22 @@ test("addSizedDOMWidget includes the host gutter in Classic and Nodes 2.0 layout
     assert.equal(widget.__wosaiContentHeight(), 72);
 });
 
+test("DOM widget 宽度锚定 node.size，上游写入一律丢弃", () => {
+    const node = {
+        size: [240, 100],
+        addDOMWidget(name, type, element) { return { name, type, element }; },
+    };
+    const widget = addSizedDOMWidget(node, "ui", "HTML", {}, { height: 72 });
+    assert.equal(widget.width, 240, "初始宽度必须是节点宽度");
+
+    // 模拟前端 WidgetLegacy.draw() 把 widget.width 写成隐藏宿主的 clientWidth
+    widget.width = 245;
+    assert.equal(widget.width, 240, "上游写入不得改变覆盖层宽度");
+
+    node.size = [320, 100];
+    assert.equal(widget.width, 320, "节点改宽后必须实时跟随");
+});
+
 test("ensureNodeMinSize grows but never shrinks restored workflow dimensions", () => {
     const node = {
         size: [360, 220],

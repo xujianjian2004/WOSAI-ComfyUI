@@ -14,6 +14,7 @@ function source(relativePath) {
 const IG = source("../ignore-groups.js");
 const CSS = source("../styles/ignore-groups.css");
 const VARS = source("../styles/wosai-variables.css");
+const DOM_WIDGET = source("../shared/dom-widget.js");
 
 function scaledSizeBody() {
     const match = IG.match(/function scaledSize\(\) \{([\s\S]*?)\n {4}\}/);
@@ -58,6 +59,22 @@ test("内容在宿主卡片内居中，且不允许被 flex 压缩回溢出", ()
     const content = CSS.match(/\.wosai-ig-content \{([\s\S]*?)\n\}/);
     assert.ok(content, "找不到 .wosai-ig-content 规则");
     assert.match(content[1], /flex:\s*none/);
+});
+
+test("DOM widget 宽度锚定 node.size，避免点击标题后覆盖层收窄", () => {
+    /* 实测：前端 WidgetLegacy.draw() 在点击标题时把 widget.width 写成隐藏
+       legacy 宿主的 clientWidth（245）⇒ 覆盖层容器 375→225，固定宽度内容
+       被 flex 居中挤出卡片。防线 = 宽度只认 node.size，上游写入丢弃。 */
+    assert.match(DOM_WIDGET, /export function pinWidgetWidthToNode/,
+        "共享层必须提供宽度锚定工具");
+    assert.match(DOM_WIDGET, /set: \(\) => \{\}/,
+        "宽度写入必须被丢弃，否则上游会再次覆盖");
+    assert.match(IG, /import \{[^}]*pinWidgetWidthToNode[^}]*\} from "\.\/shared\/dom-widget\.js"/,
+        "忽略编组必须引用共享锚定工具");
+    assert.match(IG, /pinWidgetWidthToNode\(domWidget, node\)/,
+        "忽略编组的 DOM widget 必须锚定到 node.size");
+    assert.doesNotMatch(IG, /domWidget\.width\s*=/,
+        "不得再自行写 widget.width（真源只有 node.size）");
 });
 
 test("已删除令牌不得回流（无自动防线，靠本断言兜住）", () => {

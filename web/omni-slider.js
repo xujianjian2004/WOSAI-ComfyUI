@@ -10,6 +10,7 @@ import { hideEl, hideWidgetRow, ghostWidget, injectGlobalHideCSS, createHiddenOb
 import { t, applyNodeDefTranslation } from "./shared/i18n.js";
 import { WOSAI_COPYRIGHT } from "./shared/constants.js";
 import { registerSelectionFollower } from "./shared/selection-follow.js";
+import { pinWidgetWidthToNode } from "./shared/dom-widget.js";
 import {
     defaultOmniSliderConfig as defaultCfg,
     parseOmniSliderConfig as parseCfg,
@@ -1291,13 +1292,16 @@ function buildUI(node) {
     }, 80));
 
     const MIN_WIDTH = 220;
-    node.addDOMWidget("os_ui", "os_panel", wrap, {
+    const _osDomWidget = node.addDOMWidget("os_ui", "os_panel", wrap, {
         // ⚡ noMeasure=true：getMinHeight 每帧被调，绝不读 scrollHeight 触发 reflow；
         //   命中缓存(updateSize 已测)返精确值，未命中走公式 —— 消除「重新计算样式」热点。
         getMinHeight: () => _calcContentH(node, true),
         getMinWidth: () => MIN_WIDTH,
         forceWidget: true,
     });
+    // 覆盖层宽度只认 node.size：前端 WidgetLegacy.draw() 会把 widget.width 写成
+    // 隐藏 legacy 宿主的 clientWidth（245），否则面板会被压到 225 与卡片错位。
+    pinWidgetWidthToNode(_osDomWidget, node);
     // 移除 ComfyUI widget 外层容器的默认底部分割线（延迟 + 重试确保 DOM 就绪）
     const _removeDivider = () => {
         let el = wrap.parentElement;

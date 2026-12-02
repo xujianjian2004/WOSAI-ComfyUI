@@ -24,7 +24,7 @@ import { getWOSAIVar, getWOSAIVarNum } from "./shared/shared-utils.js";
 import { forwardWheelToCanvas } from "./shared/wheel-forward.js";
 import { registerSelectionFollower } from "./shared/selection-follow.js";
 import { readIgnoreGroupsState, writeIgnoreGroupsState, normalizeIgnoreGroupsScale } from "./shared/ignore-groups-state.js";
-import { ensureWosaiStyles } from "./shared/dom-widget.js";
+import { ensureWosaiStyles, pinWidgetWidthToNode } from "./shared/dom-widget.js";
 import { patchMethod } from "./shared/method-patch.js";
 import {
     groupBounds as readGroupBounds,
@@ -751,6 +751,12 @@ function buildWosaiIgnoreGroupsUI(node) {
         serialize: false,
         hideOnZoom: false,
     });
+
+    /* 覆盖层容器宽度取 widget.width − 宿主内缩。前端 WidgetLegacy.draw() 会在
+       点击标题等时机把 widget.width 写成隐藏 legacy 宿主的 clientWidth（245），
+       容器随即收窄、固定宽度内容被 flex 居中挤出卡片（「点标题胶囊逃出」）。
+       宽度真源只认 node.size，上游写入一律丢弃（见 pinWidgetWidthToNode）。 */
+    pinWidgetWidthToNode(domWidget, node);
 
     const _origNodeComputeSize = node.computeSize;
     const _origWidgetComputeSize = domWidget ? domWidget.computeSize : null;

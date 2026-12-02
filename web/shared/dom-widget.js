@@ -54,6 +54,33 @@ export function hideSerializableWidget(widget) {
 }
 
 /**
+ * 冻结 DOM widget 的 `width` 为节点宽度（唯一真源 node.size）。
+ *
+ * 背景（实测 ComfyUI 1.16 + 本机 Chrome）：DOM widget 覆盖层容器宽度 =
+ * `widget.width − 宿主内缩`；`widget.width` 从未被写过时回退到 node.size，
+ * 一旦被写就被沿用。但前端的 `WidgetLegacy.draw()` 会把 `widget.width` 写成
+ * 那个隐藏 legacy 宿主元素的 clientWidth（实测恒 245）——点击节点标题、
+ * 切换配色等 Vue 观察者都会触发它。旧表现：容器从 375 瞬间缩到 225，
+ * 固定宽度内容被 flex 居中挤出卡片（忽略编组「点标题胶囊逃出」），
+ * 百分比内容则整体缩水（图片对比 400→225、OmniSlider 250→225 同源）。
+ *
+ * 因此宽度不设 setter：读值实时跟随 node.size，上游写入一律丢弃。
+ * 这样覆盖层不会再脱离节点卡片，也不需要任何运行时补偿或重绘钩子。
+ */
+export function pinWidgetWidthToNode(widget, node) {
+    if (!widget || !node) return widget;
+    if (widget.__wosaiWidthPinned) return widget;
+    widget.__wosaiWidthPinned = true;
+    Object.defineProperty(widget, "width", {
+        configurable: true,
+        enumerable: true,
+        get: () => Math.max(0, Number(node.size?.[0]) || 0),
+        set: () => {},
+    });
+    return widget;
+}
+
+/**
  * Register a DOM widget with an explicit layout contract understood by both
  * Classic LiteGraph and the Nodes 2.0 frontend.
  */
@@ -86,6 +113,8 @@ export function addSizedDOMWidget(node, name, type, element, options = {}) {
         getHeight,
     });
     if (!widget) return null;
+    // 覆盖层宽度只认 node.size（见 pinWidgetWidthToNode 注释）
+    pinWidgetWidthToNode(widget, node);
     // 节点内 DOM widget 是覆盖在画布上的兄弟元素，滚轮不会冒泡到 canvas
     // （LiteGraph 的缩放监听绑在 canvas 自身），鼠标一进节点区域就缩放失效。
     // 这里统一转发：内部有可滚动容器的控件会自动让位，所以默认全开。

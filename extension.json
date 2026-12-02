@@ -1,13 +1,13 @@
 {
   "name": "WOSAI-ComfyUI",
-  "version": "2.1.3",
+  "version": "2.1.4",
   "description": "WOSAI-ComfyUI：可视化节点美化增强工具",
   "author": "穿山阅海",
   "license": "MIT",
   "homepage": "https://github.com/xujianjian2004/WOSAI-ComfyUI",
   "repository": "https://github.com/xujianjian2004/WOSAI-ComfyUI",
   "js": [
-    "web/omni-slider.js?v=3",
+    "web/omni-slider.js?v=4",
     "web/node-color.js?v=3",
     "web/color-bar.js?v=5",
     "web/hub-bar.js?v=85",
@@ -21,7 +21,7 @@
     "web/panel-drag.js?v=3",
     "web/run-highlight.js?v=3",
     "web/title-note.js?v=11",
-    "web/ignore-groups.js?v=13",
+    "web/ignore-groups.js?v=14",
     "web/save-node.js?v=3",
     "web/save-text.js?v=4",
     "web/compact-nodes.js?v=3",
@@ -31,7 +31,7 @@
     "web/route-switch.js?v=3",
     "web/media-tools.js?v=31",
     "web/get-widget.js?v=8",
-    "web/size-select.js?v=12",
+    "web/size-select.js?v=13",
     "web/preset-prompt.js?v=15",
     "web/reset-defaults.js?v=3",
     "web/device-info.js?v=21"
