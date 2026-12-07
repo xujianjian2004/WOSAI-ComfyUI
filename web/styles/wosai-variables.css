@@ -881,6 +881,8 @@
   --ws-lt-flash-color: #FFC83D;
   --ws-lt-quick-grid-height: 164px;
   --ws-lt-quick-icon-size: 17px;
+  /* 方向键图标是「定位线 + 两块矩形」，细节比单线条箭头多，17px 两块会糊在一起 */
+  --ws-lt-quick-dir-icon-size: 22px;
   /* ── GlassTheme ── */
   --ws-gt-glass-dark: rgba(26,27,32,0.5);
   --ws-gt-glass-light: rgba(255,255,255,0.55);

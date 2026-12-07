@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { compute, bbox, resize, stretch } from './align-engine.js';
+import { compute, bbox, resize, shrink, stretch } from './align-engine.js';
 
 const A = (x, y, w, h, id) => ({ id, x, y, w, h });
 
@@ -184,4 +184,38 @@ test('stretch <2 返回 []', () => {
 
 test('stretch 错误命令返回 []', () => {
     assert.strictEqual(stretch(boxes, 'nope').length, 0);
+});
+
+// ── 尺寸档位：max 基准 / 各自收紧 ──
+test('resize(min 已移除): 未知 base 回落 max，不会静默缩小选区', () => {
+    // 面板已删掉「最大 / 最小」开关；传 min 必须按 max 解释，
+    // 否则旧的调试入口（__wosaiApplyResize）会把节点全部压到最窄。
+    const z = resize(boxes, 'eq_both', { base: 'min' });
+    assert.ok(z.every(n => n.w === 100 && n.h === 40));
+});
+
+test('resize: 只改指定轴', () => {
+    const z = resize(boxes, 'eq_w', {});
+    assert.ok(z.every(n => n.w === 100));
+    assert.deepEqual(z.map(n => n.h), boxes.map(n => n.h));
+});
+
+test('shrink: 用自然尺寸收紧，单个节点也可用', () => {
+    const one = [{ id: 1, x: 0, y: 0, w: 300, h: 200, naturalW: 120, naturalH: 60 }];
+    const z = shrink(one);
+    assert.equal(z[0].w, 120);
+    assert.equal(z[0].h, 60);
+    assert.equal(one[0].w, 300, '入参不可变');
+});
+
+test('shrink: 无自然尺寸字段保持原样', () => {
+    const z = shrink([A(0, 0, 10, 20, 1)]);
+    assert.equal(z[0].w, 10);
+    assert.equal(z[0].h, 20);
+});
+
+test('shrink: 非法自然尺寸不写入', () => {
+    const z = shrink([{ x: 0, y: 0, w: 10, h: 20, naturalW: NaN, naturalH: -5 }]);
+    assert.equal(z[0].w, 10);
+    assert.equal(z[0].h, 20);
 });

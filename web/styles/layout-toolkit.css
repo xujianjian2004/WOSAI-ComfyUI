@@ -73,7 +73,7 @@
   cursor: pointer;
   transition: background .15s, color .15s, transform .12s;
 }
-.wosai-al-tian-btn svg { width:var(--ws-lt-quick-icon-size); height:var(--ws-lt-quick-icon-size); }
+.wosai-al-tian-btn svg { width:var(--ws-lt-quick-dir-icon-size); height:var(--ws-lt-quick-dir-icon-size); }
 .wosai-al-tian-btn:hover { background: var(--ws-accent-dim); color: var(--ws-accent); }
 /* 常驻动作名：图标下方始终可见，悬停不再替换文字。
    字号与下方「等宽 / 等高 / 等尺寸」按钮一致（面板基准 --ws-text-md），
@@ -115,7 +115,7 @@
   font: inherit;
   cursor: pointer;
 }
-.wosai-al-center-action svg { width:var(--ws-lt-quick-icon-size); height:var(--ws-lt-quick-icon-size); }
+.wosai-al-center-action svg { width:var(--ws-lt-quick-dir-icon-size); height:var(--ws-lt-quick-dir-icon-size); }
 .wosai-al-center-action:last-child { border-bottom: 0; }
 .wosai-al-center-action:hover { background: var(--ws-accent-dim); color: var(--ws-accent); }
 .wosai-al-quick-controls {
@@ -159,9 +159,18 @@
 .wosai-al-quick-control > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wosai-al-quick-control:hover { border-color: var(--ws-accent); color: var(--ws-accent); transform: translateY(var(--ws-lift-hover)); }
 .wosai-al-quick-control:active { transform: none; }
+/* 当前字号回显：字号是「状态」而不是「动作」，点完必须看得出现在停在哪一档 */
+.wosai-al-group-font .wosai-al-quick-control.is-active {
+  border-color: var(--ws-accent);
+  color: var(--ws-accent);
+  background: var(--ws-surface-raised);
+  opacity: 1;
+}
+/* 禁用态按「按钮」而不是按「行」变暗：重置尺寸在单节点选中时仍然可用，
+   整行透明会把可用按钮一起压暗，等于给了错误的可点性暗示。 */
 .wosai-al-quick.is-disabled .wosai-al-tian,
-.wosai-al-quick.is-disabled .wosai-al-quick-controls { opacity: .45; }
-.wosai-al-quick.is-disabled button { cursor: not-allowed; }
+.wosai-al-quick .wosai-al-quick-control:disabled { opacity: .45; }
+.wosai-al-quick button:disabled { cursor: not-allowed; }
 .wosai-al-quick-status {
   display: flex;
   align-items: center;

@@ -1,6 +1,6 @@
 {
   "name": "WOSAI-ComfyUI",
-  "version": "2.1.4",
+  "version": "2.1.9",
   "description": "WOSAI-ComfyUI：可视化节点美化增强工具",
   "author": "穿山阅海",
   "license": "MIT",
@@ -8,11 +8,11 @@
   "repository": "https://github.com/xujianjian2004/WOSAI-ComfyUI",
   "js": [
     "web/omni-slider.js?v=4",
-    "web/node-color.js?v=3",
+    "web/node-color.js?v=4",
     "web/color-bar.js?v=5",
-    "web/hub-bar.js?v=85",
+    "web/hub-bar.js?v=93",
     "web/auto-connect.js?v=3",
-    "web/layout-toolkit.js?v=10",
+    "web/layout-toolkit.js?v=15",
     "web/visual-fx.js?v=3",
     "web/link-fx.js?v=5",
     "web/settings.js?v=3",
@@ -37,13 +37,13 @@
     "web/device-info.js?v=21"
   ],
   "css": [
-    "web/styles/wosai-variables.css?v=34",
+    "web/styles/wosai-variables.css?v=36",
     "web/styles/wosai-theme.css?v=4",
     "web/styles/os-slider.css?v=1",
     "web/styles/os-slider-panel.css?v=1",
     "web/styles/os-slider-hide.css?v=1",
     "web/styles/os-color.css?v=1",
-    "web/styles/layout-toolkit.css?v=25",
+    "web/styles/layout-toolkit.css?v=29",
     "web/styles/title-note.css?v=6",
     "web/styles/ignore-groups.css?v=9",
     "web/styles/os-size.css?v=4",

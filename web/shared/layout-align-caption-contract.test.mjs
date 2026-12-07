@@ -48,8 +48,10 @@ test("按钮改为竖排，图标与标签上下排列", () => {
     assert.match(btn, /justify-content: center;/);
     const center = css.match(/\.wosai-al-center-action \{[^}]*\}/)?.[0] ?? "";
     assert.match(center, /flex-direction: column;/, "中央上下两键同样竖排");
-    // 中央键此前没有图标尺寸规则，加标签后必须与其他键同源
-    assert.match(css, /\.wosai-al-center-action svg \{[^}]*var\(--ws-lt-quick-icon-size\)/);
+    // 中央键此前没有图标尺寸规则，加标签后必须与其他键同源（同一枚方向图标尺寸令牌，
+    // 且该令牌只服务方向键：工具行的图标仍走 --ws-lt-quick-icon-size）
+    assert.match(css, /\.wosai-al-tian-btn svg \{[^}]*var\(--ws-lt-quick-dir-icon-size\)/);
+    assert.match(css, /\.wosai-al-center-action svg \{[^}]*var\(--ws-lt-quick-dir-icon-size\)/);
 });
 
 test("快捷层顺序：分布（等距+对齐）最上，田字格其次，等宽类在其后", () => {

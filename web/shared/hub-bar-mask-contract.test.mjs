@@ -18,12 +18,16 @@ test("MaskEditor button is skinned with icon class and caption label", () => {
     assert.match(actions, /iconClass:\s*"icon-\[comfy--mask\]"/);
     assert.match(actions, /labelKey:\s*"nativeMask"/);
 
-    const loopMatch = hubBar.match(/for \(const action of NATIVE_MINI_ACTIONS\) \{[\s\S]*?_skinMiniButton\(button, action\.key, label\);/);
-    assert.ok(loopMatch, "NATIVE_MINI_ACTIONS loop not found");
-    const loop = loopMatch[0];
-    assert.match(loop, /if \(action\.testId\) \{[\s\S]*?button = toolbox\.querySelector\(`button\[data-testid="\$\{action\.testId\}"\]`\)/);
-    assert.match(loop, /else if \(action\.iconClass\)/);
-    assert.match(loop, /_buttonAnchor\(icon\)/);
+    // 查找逻辑已抽成 _findNativeToolboxButton：testId 优先 + iconClass 兜底，
+    // 两条路径都能反查到按钮（新版 testid 落在包装层时靠图标兜底）。
+    const helperMatch = hubBar.match(/function _findNativeToolboxButton\(toolbox, action\) \{[\s\S]*?\n\}/);
+    assert.ok(helperMatch, "_findNativeToolboxButton not found");
+    const helper = helperMatch[0];
+    assert.match(helper, /if \(action\.testId\)/);
+    assert.match(helper, /_buttonAnchor\(marked\)/);
+    assert.match(helper, /if \(action\.iconClass\)/);
+    assert.match(helper, /_buttonAnchor\(icon\)/);
+    assert.match(hubBar, /const button = _findNativeToolboxButton\(toolbox, action\)/);
 
     assert.match(hubBar, /mask:\s*'<svg[\s\S]*?<\/svg>'/);
 });

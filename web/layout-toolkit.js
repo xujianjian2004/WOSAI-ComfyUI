@@ -20,6 +20,8 @@ import {
     ICONS as ALIGN_ICONS,
     openPanel, closePanel, togglePanel, disposePanel,
     selectSameNodes,
+    undoLayout, redoLayout,
+    openGroupPanel, disposeGroupPanel,
     _panel,
 } from "./shared/layout-align.js";
 import {
@@ -30,6 +32,7 @@ import { _unregisterLayoutCommands } from "./shared/layout-commands.js";
 import { registerSelectionFollower } from "./shared/selection-follow.js";
 import { ensureWosaiStyles } from "./shared/dom-widget.js";
 import { MENU_ROOT_SELECTOR, coalesceMenuItems } from "./shared/context-menu-coalesce.js";
+import { registerHubBarButton, unregisterHubBarButton } from "./hub-bar.js";
 
 if (typeof window !== "undefined") window.__wosaiOpenAlignPanel = openPanel;
 
@@ -201,65 +204,250 @@ function closeReplacePicker() {
 // 挂载到 window 供 hub-bar.js 使用
 window.__wosaiCenterAndShowOrbs = centerAndShowOrbs;
 
-// ══ M5 实时对齐参考线 ══════════════════════════════════════════════════════
+// ══ M5 实时对齐吸附 ══════════════════════════════════════════════════════
+//   参考 ComfyUI-Majordomo 的 snap 架构，改为 pointermove 驱动（绘制期只画线不改模型）：
+//     - 基线按「节点引用」而非 id 记录（重复 id 的坏工作流不再串号）
+//     - 盒含标题条；多选取包围盒；分组拖动同步成员（跳过钉住项）
+//     - sticky 目标放宽阈值，松手前不会被网格吸附拽回
+//     - Shift / Ctrl 临时绕过，指针在 WOSAI 面板上时自动绕过
 let _chEnabled = true;
 window.__wosaiSetCrosshairEnabled = (value) => {
     _chEnabled = !!value;
+    if (!_chEnabled) _chReset();
     app.canvas?.setDirty?.(true, true);
 };
-let _ctrlHeld = false;
-const CH_SNAP = 5;
+let _chBypass = false;
+const CH_SNAP_PX = 8;
 const CH_COLOR = "var(--ws-accent)";
 let _origOnDrawForeground = null;
 let _wrappedOnDrawForeground = null;
 let _chInstalled = false;
+let _chGuides = [];
+let _chSession = null;
+let _chSnapGuardFor = null;
 
-function _chBox(n) { return { x: n.pos[0], y: n.pos[1], w: n.size[0], h: n.size[1] }; }
+const _chArr = (v, n) => v != null && typeof v.length === "number" && v.length >= n;
+const _chTitleH = () => (window.LiteGraph && window.LiteGraph.NODE_TITLE_HEIGHT) || 24;
 
-let _ptrDown = false;
-const _dragBaseline = new Map();
-function _snapshotPositions() {
-    _dragBaseline.clear();
-    const nodes = app.canvas?.graph?._nodes || app.canvas?.graph?.nodes || [];
-    for (const n of nodes) if (n.pos) _dragBaseline.set(n.id, [n.pos[0], n.pos[1]]);
+/** 节点可见矩形：y 是主体顶边，标题条在其上方且不计入 size */
+function _chBox(n) {
+    if (!n || !_chArr(n.pos, 2) || !_chArr(n.size, 2)) return null;
+    if (![n.pos[0], n.pos[1], n.size[0], n.size[1]].every(Number.isFinite)) return null;
+    const th = n.flags?.collapsed ? 0 : _chTitleH();
+    return { x: n.pos[0], y: n.pos[1] - th, w: n.size[0], h: n.size[1] + th };
 }
-function _detectDrag(canvas) {
-    if (canvas.node_dragged) return canvas.node_dragged;
-    if (!_ptrDown) return null;
-    const nodes = canvas.graph?._nodes || canvas.graph?.nodes || [];
-    let moved = null;
-    for (const n of nodes) {
-        if (!n.pos) continue;
-        const p = _dragBaseline.get(n.id);
-        if (p && (Math.abs(p[0] - n.pos[0]) > 0.5 || Math.abs(p[1] - n.pos[1]) > 0.5)) moved = n;
+
+/** 分组矩形，兼容 _pos/_size/_bounding 与 Float64Array */
+function _chGroupBox(g) {
+    if (!g) return null;
+    let x, y, w, h;
+    if (_chArr(g._pos, 2)) { x = g._pos[0]; y = g._pos[1]; }
+    else if (_chArr(g.pos, 2)) { x = g.pos[0]; y = g.pos[1]; }
+    else if (_chArr(g._bounding, 4)) { x = g._bounding[0]; y = g._bounding[1]; }
+    else return null;
+    if (_chArr(g._size, 2)) { w = g._size[0]; h = g._size[1]; }
+    else if (_chArr(g.size, 2)) { w = g.size[0]; h = g.size[1]; }
+    else if (_chArr(g._bounding, 4)) { w = g._bounding[2]; h = g._bounding[3]; }
+    else return null;
+    return [x, y, w, h].every(Number.isFinite) ? { x, y, w, h } : null;
+}
+
+const _chIsGroup = (ref) => !!ref && ref.id == null && !!(_chArr(ref._pos, 2) || _chArr(ref._bounding, 4));
+
+function _chTargets(c) {
+    const out = [];
+    for (const n of (c.graph?._nodes || c.graph?.nodes || [])) {
+        const b = _chBox(n);
+        if (b) out.push({ ref: n, box: b, group: false });
     }
-    return moved;
+    for (const g of (c.graph?._groups || c.graph?.groups || [])) {
+        const b = _chGroupBox(g);
+        if (b) out.push({ ref: g, box: b, group: true });
+    }
+    return out;
 }
 
-function _snapOnRelease() {
-    if (!_chEnabled || _ctrlHeld) return;
-    const c = app.canvas; if (!c || !c.graph) return;
-    const nodes = c.graph._nodes || c.graph.nodes || [];
-    const groups = c.graph._groups || c.graph.groups || [];
+function _chWritePos(ref, x, y) {
+    if (_chIsGroup(ref)) {
+        if (_chArr(ref._pos, 2)) { ref._pos[0] = x; ref._pos[1] = y; }
+        if (_chArr(ref._bounding, 4)) { ref._bounding[0] = x; ref._bounding[1] = y; }
+        if (!_chArr(ref._pos, 2) && _chArr(ref.pos, 2)) { ref.pos[0] = x; ref.pos[1] = y; }
+    } else {
+        // 整组赋值：新版前端 pos 是 Float64Array 视图，逐元素写会被同步打回
+        ref.pos = [x, y];
+    }
+}
+
+function _chReset() {
+    if (_chSession || _chGuides.length) {
+        _chGuides = [];
+        app.canvas?.setDirty?.(true, true);
+    }
+    _chSession = null;
+    _chBypass = false;
+}
+
+/** 网格吸附守卫：吸附手势期间忽略 graph.snapToGrid，松手后原样放行 */
+function _chEnsureSnapGuard() {
+    const g = app.canvas?.graph;
+    if (!g || typeof g.snapToGrid !== "function" || _chSnapGuardFor === g) return;
+    const orig = g.snapToGrid.bind(g);
+    g.snapToGrid = function (...args) { return _chSession ? false : orig(...args); };
+    _chSnapGuardFor = g;
+}
+
+function _chOverUI(e) {
+    const el = typeof document.elementFromPoint === "function"
+        ? document.elementFromPoint(e.clientX, e.clientY) : null;
+    return !!(el && typeof el.closest === "function" &&
+        el.closest("[data-wosai-panel], .wosai-hud, [data-no-drag]"));
+}
+
+function _chLinking(c) {
+    const lc = c.linkConnector;
+    if (lc && ((lc.renderLinks && lc.renderLinks.length) || (lc.state && lc.state.draggingExistingLinks))) return true;
+    return !!(c.connecting_output || c.connecting_input || c.connecting_slot || c.connecting_pos);
+}
+
+function _chStart(e, c) {
+    const baseline = new Map();
+    for (const t of _chTargets(c)) baseline.set(t.ref, t.box);
+    _chSession = {
+        baseline, clientX: e.clientX, clientY: e.clientY,
+        stickyX: null, stickyY: null, movingRef: null, mode: null,
+        offsets: null,
+    };
+    _chEnsureSnapGuard();
+}
+
+/** 识别本次手势正在移动的项：分组优先，其次多选包围盒，最后单节点 */
+function _chDetectMoving(c) {
+    const s = _chSession;
+    if (!s) return null;
+    const targets = _chTargets(c);
+    // 分组：矩形位置变了但尺寸没变
+    for (const t of targets) {
+        if (!t.group) continue;
+        const p = s.baseline.get(t.ref);
+        if (!p) continue;
+        const moved = Math.abs(t.box.x - p.x) > 0.01 || Math.abs(t.box.y - p.y) > 0.01;
+        const resized = Math.abs(t.box.w - p.w) > 0.01 || Math.abs(t.box.h - p.h) > 0.01;
+        if (moved && !resized) {
+            if (s.movingRef !== t.ref) {
+                const members = [];
+                const walk = (it) => {
+                    if (!it || it.pinned || it.flags?.pinned || members.includes(it)) return;
+                    members.push(it);
+                    if (it.children && typeof it.children[Symbol.iterator] === "function") {
+                        for (const ch of it.children) walk(ch);
+                    }
+                };
+                if (t.ref.children && typeof t.ref.children[Symbol.iterator] === "function") {
+                    for (const ch of t.ref.children) walk(ch);
+                }
+                if (!members.length) {
+                    for (const n of (t.ref._nodes || [])) if (n && !n.flags?.pinned) members.push(n);
+                }
+                if (!members.length) {
+                    for (const n of (c.graph?._nodes || [])) {
+                        const b = _chBox(n);
+                        if (!b || n.flags?.pinned) continue;
+                        const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+                        if (cx >= t.box.x && cx <= t.box.x + t.box.w && cy >= t.box.y && cy <= t.box.y + t.box.h) members.push(n);
+                    }
+                }
+                const offsets = new Map();
+                for (const m of members) {
+                    const mb = s.baseline.get(m);
+                    if (mb) offsets.set(m, [mb.x - p.x, mb.y - p.y]);
+                }
+                s.movingRef = t.ref; s.mode = "group"; s.offsets = offsets;
+            }
+            return { ref: t.ref, box: t.box, origin: p, mode: "group" };
+        }
+    }
+    // 节点：优先 LiteGraph 自己报告，其次按引用比对基线
     const moved = [];
-    for (const n of nodes) {
-        if (!n.pos) continue;
-        const p = _dragBaseline.get(n.id);
-        if (p && (Math.abs(p[0] - n.pos[0]) > 0.5 || Math.abs(p[1] - n.pos[1]) > 0.5)) moved.push(n);
+    const reported = c.node_dragged || c.dragging_node;
+    if (reported && _chBox(reported)) moved.push(reported);
+    if (!moved.length) {
+        for (const t of targets) {
+            if (t.group) continue;
+            const p = s.baseline.get(t.ref);
+            if (p && (Math.abs(t.box.x - p.x) > 0.5 || Math.abs(t.box.y - p.y) > 0.5)) moved.push(t.ref);
+        }
     }
-    if (!moved.length) return;
-    const dn = moved[0];
-    if (!dn.size) return;
-    const movedSet = new Set(moved);
-    const others = [];
-    for (const n of nodes) if (!movedSet.has(n) && n.pos && n.size) others.push(_chBox(n));
-    for (const g of groups) if (!movedSet.has(g) && g.pos && g.size) others.push(_chBox(g));
-    if (!others.length) return;
-    const g = computeGuides(_chBox(dn), others, CH_SNAP);
-    if (g.snapDX || g.snapDY) {
-        for (const n of moved) { n.pos[0] += g.snapDX; n.pos[1] += g.snapDY; }
-        c.setDirty(true, true);
-        try { c.graph.afterChange?.(); } catch (_) {}
+    if (!moved.length) return null;
+    const set = new Set(moved.filter((n) => !(n.flags?.pinned)));
+    if (!set.size) return null;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const n of set) {
+        // 用基线而非当前位置算 desired，避免吸附修正量逐帧累积
+        const b = s.baseline.get(n);
+        if (!b) continue;
+        minX = Math.min(minX, b.x); minY = Math.min(minY, b.y);
+        maxX = Math.max(maxX, b.x + b.w); maxY = Math.max(maxY, b.y + b.h);
+    }
+    if (![minX, minY, maxX, maxY].every(Number.isFinite)) return null;
+    if (s.movingRef !== [...set][0] || s.mode !== "node") {
+        s.movingRef = [...set][0]; s.mode = "node"; s.offsets = null;
+    }
+    return {
+        ref: s.movingRef,
+        box: { x: minX, y: minY, w: maxX - minX, h: maxY - minY },
+        origin: { x: minX, y: minY, w: maxX - minX, h: maxY - minY },
+        mode: "node", set,
+    };
+}
+
+function _chMove(e) {
+    try {
+        const c = app.canvas;
+        if (!c || !c.graph) { _chReset(); return; }
+        if (!_chEnabled || _chBypass || e.shiftKey || e.ctrlKey || e.metaKey || !(e.buttons & 1)) { _chReset(); return; }
+        if (_chOverUI(e) || c.dragging_canvas || c.dragging_rectangle != null || _chLinking(c)) { _chReset(); return; }
+        if (!_chSession) _chStart(e, c);
+        const m = _chDetectMoving(c);
+        if (!m) { _chGuides = []; return; }
+        const s = _chSession;
+        const scale = c.ds?.scale || 1;
+        const desired = {
+            x: m.origin.x + (e.clientX - s.clientX) / scale,
+            y: m.origin.y + (e.clientY - s.clientY) / scale,
+            w: m.origin.w, h: m.origin.h,
+        };
+        const targets = _chTargets(c).filter((t) => t.ref !== m.ref && !(m.set && m.set.has(t.ref)) &&
+            !(s.offsets && s.offsets.has(t.ref)));
+        const g = computeGuides(desired, targets.map((t) => t.box), CH_SNAP_PX / scale, {
+            stickyX: s.stickyX, stickyY: s.stickyY,
+        });
+        s.stickyX = g.anchorX;
+        s.stickyY = g.anchorY;
+        const dx = g.snapDX, dy = g.snapDY;
+        const finalX = desired.x + dx, finalY = desired.y + dy;
+        if (m.mode === "group") {
+            _chWritePos(m.ref, finalX, finalY);
+            for (const [member, off] of (s.offsets || new Map())) {
+                const th = _chIsGroup(member) || member.flags?.collapsed ? 0 : _chTitleH();
+                _chWritePos(member, finalX + off[0], finalY + off[1] + th);
+            }
+        } else {
+            for (const n of (m.set || [])) {
+                const b = s.baseline.get(n);
+                if (b) _chWritePos(n, b.x + dx, b.y + dy + (n.flags?.collapsed ? 0 : _chTitleH()));
+            }
+        }
+        const over = 16 / scale;
+        _chGuides = [];
+        for (const seg of g.vSegments) {
+            _chGuides.push({ axis: "X", value: seg.pos, min: Math.min(seg.min, finalY), max: Math.max(seg.max, finalY + m.box.h) + over });
+        }
+        for (const seg of g.hSegments) {
+            _chGuides.push({ axis: "Y", value: seg.pos, min: Math.min(seg.min, finalX), max: Math.max(seg.max, finalX + m.box.w) + over });
+        }
+        c.setDirty?.(true, true);
+    } catch (_) {
+        _chReset();
     }
 }
 
@@ -299,31 +487,23 @@ function _installCH() {
                 ctx.restore();
             }
         }
-        if (!_chEnabled || _ctrlHeld) return;
-        const dn = _detectDrag(this);
-        if (!dn || !dn.pos || !dn.size) return;
-        const nodes = this.graph?._nodes || this.graph?.nodes || [];
-        const groups = this.graph?._groups || this.graph?.groups || [];
-        const others = [];
-        for (const n of nodes) if (n !== dn && n.pos && n.size) others.push(_chBox(n));
-        for (const g of groups) if (g !== dn && g.pos && g.size) others.push(_chBox(g));
-        if (!others.length) return;
-        const g = computeGuides(_chBox(dn), others, CH_SNAP);
-        if (g.snapDX || g.snapDY) {
-            dn.pos[0] += g.snapDX;
-            dn.pos[1] += g.snapDY;
-            this.setDirty(true, true);
-        }
-        if (!g.vLines.length && !g.hLines.length) return;
-        const va = this.visible_area;
-        if (!va) return;
+        // 绘制期只画线，绝不改模型：位置修正全部在 pointermove 里完成
+        if (!_chEnabled || _chBypass || !_chGuides.length) return;
+        const s = this.ds?.scale || 1;
         ctx.save();
         ctx.strokeStyle = _resolveColor(CH_COLOR, getWOSAIVar('--ws-accent'));
-        ctx.lineWidth = 1 / (this.ds?.scale || 1);
-        ctx.setLineDash([6 / (this.ds?.scale || 1), 4 / (this.ds?.scale || 1)]);
+        ctx.lineWidth = 2 / s;
+        ctx.setLineDash([6 / s, 4 / s]);
         ctx.beginPath();
-        for (const x of g.vLines) { ctx.moveTo(x, va[1]); ctx.lineTo(x, va[1] + va[3]); }
-        for (const y of g.hLines) { ctx.moveTo(va[0], y); ctx.lineTo(va[0] + va[2], y); }
+        for (const guide of _chGuides.slice(0, 8)) {
+            if (guide.axis === "X") {
+                ctx.moveTo(guide.value, guide.min - 16 / s);
+                ctx.lineTo(guide.value, guide.max);
+            } else {
+                ctx.moveTo(guide.min - 16 / s, guide.value);
+                ctx.lineTo(guide.max, guide.value);
+            }
+        }
         ctx.stroke();
         ctx.restore();
     };
@@ -342,6 +522,7 @@ function _uninstallCH() {
     _chInstalled = false;
     _origOnDrawForeground = null;
     _wrappedOnDrawForeground = null;
+    _chReset();
 }
 function installCrosshair() {
     if (_installCH()) return;
@@ -611,6 +792,8 @@ let _ltPtrCancelHandler = null;
 let _ltKeyQHandler = null;
 let _ltKeyDHandler = null;
 let _ltKeyEscHandler = null;
+let _ltPtrMoveHandler = null;
+let _ltKeyUndoHandler = null;
 let _ltPtrDownDocHandler = null;
 let _ltOffGlassChange = null;
 
@@ -702,6 +885,7 @@ app.registerExtension({
     name: "WOSAI.LayoutToolkit",
     commands: [
         { id: "wosai-align-panel", label: t('menus.layoutToolkit.commandAlignPanel'), function: () => togglePanel() },
+        { id: "wosai-group-panel", label: t('menus.layoutToolkit.sectionGroup'), function: () => openGroupPanel() },
         { id: "wosai-select-same", label: t('menus.layoutToolkit.commandSelectSame'), function: () => selectSameNodes() },
         { id: "wosai-link-chain", label: t('menus.layoutToolkit.commandLinkChain'), function: () => applyFastLink("chain") },
         { id: "wosai-link-gather", label: t('menus.layoutToolkit.commandLinkGather'), function: () => applyFastLink("gather") },
@@ -713,6 +897,16 @@ app.registerExtension({
     setup() {
         ensureCSS();
         registerHudTab({ id: "node", label: t("menus.layoutToolkit.tabNode"), order: 2, build: buildNodeItems });
+        // 分组是独立功能：在选中工具栏上单独占一个入口，点开是分组专属面板
+        // （成组 / 整组运行态 / 组标题字号），不再藏在对齐面板的高级区里。
+        registerHubBarButton({
+            id: "group",
+            svg: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>',
+            labelKey: "menus.layoutToolkit.sectionGroup",
+            hubLabelKey: "menus.layoutToolkit.sectionGroup",
+            selectionToolbox: true,
+            onClick: () => openGroupPanel(),
+        });
 
         _ltMouseSideHandler = (e) => {
             if ((e.button === 3 || e.button === 4) && e.target === app.canvas?.canvas) {
@@ -725,28 +919,38 @@ app.registerExtension({
         _chEnabled = getSetting("WOSAI.LayoutToolkit.Crosshair", true) !== false;
         // 以当前选区为基线，避免扩展加载后的第一次任意点击误触发自动对齐面板。
 
-        _ltKeyDownCtrlHandler = (e) => { if (e.key === "Control") _ctrlHeld = true; };
-        _ltKeyUpCtrlHandler = (e) => { if (e.key === "Control") _ctrlHeld = false; };
-        _ltBlurHandler = () => { _ctrlHeld = false; _ptrDown = false; };
+        _ltKeyDownCtrlHandler = (e) => { if (e.key === "Control" || e.key === "Shift") _chBypass = true; };
+        _ltKeyUpCtrlHandler = (e) => { if (e.key === "Control" || e.key === "Shift") _chBypass = false; };
+        _ltBlurHandler = () => { _chReset(); };
         window.addEventListener("keydown", _ltKeyDownCtrlHandler, true);
         window.addEventListener("keyup", _ltKeyUpCtrlHandler, true);
         window.addEventListener("blur", _ltBlurHandler);
 
-        _ltPtrDownHandler = () => { _ptrDown = true; _snapshotPositions(); };
-        _ltPtrUpHandler = () => {
-            _ptrDown = false;
-            requestAnimationFrame(() => {
-                // Nodes 2.0 的选区提交可能发生在当前帧末尾；延后一帧读取，
-                // 让 Classic 与 Vue 画布都得到稳定的最终选区。
-                requestAnimationFrame(() => {
-                    _snapOnRelease();
-                });
-            });
+        _ltPtrDownHandler = (e) => {
+            if (!_chEnabled || e.button !== 0 || _chOverUI(e)) return;
+            const c = app.canvas;
+            if (c?.graph) _chStart(e, c);
         };
-        _ltPtrCancelHandler = () => { _ptrDown = false; };
+        _ltPtrMoveHandler = (e) => { _chMove(e); };
+        _ltPtrUpHandler = () => { _chReset(); };
+        _ltPtrCancelHandler = () => { _chReset(); };
         window.addEventListener("pointerdown", _ltPtrDownHandler, true);
+        document.addEventListener("pointermove", _ltPtrMoveHandler, false);
         window.addEventListener("pointerup", _ltPtrUpHandler, true);
         window.addEventListener("pointercancel", _ltPtrCancelHandler, true);
+
+        // 布局专用撤销/重做：Alt+U / Alt+Shift+U，不抢占 ComfyUI 的 Ctrl+Z
+        _ltKeyUndoHandler = (e) => {
+            if (!e.altKey || e.ctrlKey || e.metaKey) return;
+            if (e.key !== "u" && e.key !== "U") return;
+            const active = document.activeElement;
+            if (active?.tagName === "INPUT" || active?.tagName === "TEXTAREA" ||
+                active?.tagName === "SELECT" || active?.isContentEditable) return;
+            e.preventDefault();
+            if (e.shiftKey) redoLayout();
+            else undoLayout();
+        };
+        document.addEventListener("keydown", _ltKeyUndoHandler);
         // Ctrl 框选由 HUB 的画布交互层在选区提交后通知，避免不同前端的
         // pointerup/选区更新时序差异导致自动对齐遗漏。
         _ltKeyQHandler = (e) => {
@@ -797,7 +1001,10 @@ app.registerExtension({
         delete window.__wosaiGetNodeMenuItems;
         delete window.__wosaiOpenAlignPanel;
         delete window.__wosaiCloseAlignPanel;
+        delete window.__wosaiOpenGroupPanel;
         delete window.__wosaiSetCrosshairEnabled;
+        unregisterHubBarButton("group");
+        disposeGroupPanel();
         _unregisterLayoutCommands();
         unregisterHudTab("node");
         if (_ltMouseSideHandler) { window.removeEventListener("mousedown", _ltMouseSideHandler, true); _ltMouseSideHandler = null; }
@@ -805,8 +1012,10 @@ app.registerExtension({
         if (_ltKeyUpCtrlHandler) { window.removeEventListener("keyup", _ltKeyUpCtrlHandler, true); _ltKeyUpCtrlHandler = null; }
         if (_ltBlurHandler) { window.removeEventListener("blur", _ltBlurHandler); _ltBlurHandler = null; }
         if (_ltPtrDownHandler) { window.removeEventListener("pointerdown", _ltPtrDownHandler, true); _ltPtrDownHandler = null; }
+        if (_ltPtrMoveHandler) { document.removeEventListener("pointermove", _ltPtrMoveHandler, false); _ltPtrMoveHandler = null; }
         if (_ltPtrUpHandler) { window.removeEventListener("pointerup", _ltPtrUpHandler, true); _ltPtrUpHandler = null; }
         if (_ltPtrCancelHandler) { window.removeEventListener("pointercancel", _ltPtrCancelHandler, true); _ltPtrCancelHandler = null; }
+        if (_ltKeyUndoHandler) { document.removeEventListener("keydown", _ltKeyUndoHandler); _ltKeyUndoHandler = null; }
         if (_ltKeyQHandler) { document.removeEventListener("keydown", _ltKeyQHandler); _ltKeyQHandler = null; }
         if (_ltKeyDHandler) { window.removeEventListener("keydown", _ltKeyDHandler, true); _ltKeyDHandler = null; }
         if (_ltKeyEscHandler) { document.removeEventListener("keydown", _ltKeyEscHandler); _ltKeyEscHandler = null; }
@@ -817,9 +1026,7 @@ app.registerExtension({
         _uninstallCH();
         _removeLayoutPanelDOM();
         _chEnabled = false;
-        _ctrlHeld = false;
-        _ptrDown = false;
-        _dragBaseline.clear();
+        _chReset();
     },
     getNodeMenuItems(node) {
         const items = _getWosaiNodeMenuItems(node);

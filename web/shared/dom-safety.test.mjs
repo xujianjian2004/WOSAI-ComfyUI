@@ -86,7 +86,9 @@ test("MiniBar actions reuse initialized extension modules", () => {
         /function _isTitleNoteMiniBarSelection\(\)\s*\{\s*return _selectedMiniBarItems\(\)\.some\(\(item\) => item\?\.type === "WOSAI_TitleNote"\);\s*\}/,
     );
     assert.match(code, /button\[data-wosai-mini-captioned\]/);
-    assert.ok(code.includes("return /\\barrange\\b|\\u6392\\u5217/i.test(marker)"));
+    // 原生对齐按钮现在是「删除」而非 caption：按真机图标类名去重隐藏。
+    assert.ok(code.includes("function _dedupeAlignButtons(toolbox)"));
+    assert.match(code, /button\[data-wosai-dedupe-align\]/);
     assert.match(code, /button\[data-wosai-mini-captioned\] \{\s+position:relative!important;\s+overflow:visible!important;\s+width:var\(--ws-hk-mini-button-width\)!important;[\s\S]*?height:var\(--ws-hk-mini-button-height\)!important;/);
     assert.match(code, /button\[data-wosai-mini-captioned\]::before \{\s+content:"";[\s\S]*?top:var\(--ws-hk-mini-icon-bg-top\);[\s\S]*?width:var\(--ws-hk-btn-size\);[\s\S]*?height:var\(--ws-hk-btn-size\);/);
     assert.match(code, /data-wosai-mini-arrange-surface/);

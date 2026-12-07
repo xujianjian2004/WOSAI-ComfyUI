@@ -14,7 +14,7 @@ import { STORAGE_KEYS } from "./shared/constants.js";
 // Keep the adapter owner version separate from the resource query version in
 // extension.json.  A new owner version lets a refreshed module replace an
 // older cached registration without duplicating commands.
-const ADAPTER_VERSION = 63;
+const ADAPTER_VERSION = 71;
 const CORE_COMMANDS = Object.freeze({
     color: "wosai.selection.color",
     align: "wosai.selection.align",
@@ -39,6 +39,7 @@ const _coreModuleLoads = new Map();
 const EXTRA_ICONS = Object.freeze({
     autoConnect: "pi pi-share-alt",
     menuHide: "pi pi-bars",
+    group: "pi pi-objects-column",
 });
 const CAPTIONED_COMMANDS = new Set();
 const AUTO_HIDE_MINI_ACTIONS = new Set([
@@ -54,34 +55,48 @@ const COMMAND_MINI_ACTIONS = Object.freeze({
     [CORE_COMMANDS.clone]: "clone",
     [CORE_COMMANDS.lock]: "lock",
     [`${EXTRA_COMMAND_PREFIX}autoConnect`]: "autoConnect",
+    // 分组必须登记 mini action，否则 _skinMiniButton 整段不执行：原生按钮
+    // 只有 28×32，图注 ::after 定位在 bottom:7px，会直接压在图标上（真机
+    // dump 实测）。这里与核心命令一样走统一 42×58 布局。
+    [`${EXTRA_COMMAND_PREFIX}group`]: "group",
 });
+// 原生工具按钮的识别必须双路：ComfyUI 1.58.x 的 Button 组件设置
+// inheritAttrs:false，data-testid 可能落在 PrimeVue/reka-ui 包装层，
+// 单靠 testId→closest(button) 会静默失效（实测：只有走 iconClass 的"框选"
+// 拿到中文）。每条都带 iconClass 兜底，保证图标所在的 <i> 一定反查到按钮。
 const NATIVE_MINI_ACTIONS = Object.freeze([
-    { testId: "delete-button", key: "delete", labelKey: "delete" },
-    { testId: "info-button", key: "info", labelKey: "nativeInfo" },
-    { testId: "color-picker-button", key: "color", labelKey: "nativeColor" },
-    { testId: "convert-to-subgraph-button", key: "subgraph", labelKey: "nativeSubgraph" },
-    { testId: "bypass-button", key: "ignore", labelKey: "nativeIgnore" },
-    // ComfyUI's mask editor button only ships with an icon class (no data-testid).
+    { testId: "delete-button", iconClass: "icon-[lucide--trash-2]", key: "delete", labelKey: "delete" },
+    { testId: "info-button", iconClass: "icon-[lucide--info]", key: "info", labelKey: "nativeInfo" },
+    // 颜色按钮图标是 pi pi-circle-fill（非 lucide，无专属 icon class），
+    // 且真机 data-testid 恒为 null（落在包装层）。用 aria-label 精确识别
+    // （中英文随 i18n 变），并在 helper 里加「pi-circle-fill + chevron-down」
+    // 结构兜底，绝不匹配弹窗里同样带 pi-circle-fill 的纯色块。
+    { ariaLabelKey: "nativeColor", key: "color", labelKey: "nativeColor" },
+    { testId: "convert-to-subgraph-button", iconClass: "icon-[lucide--shrink]", key: "subgraph", labelKey: "nativeSubgraph" },
+    { testId: "bypass-button", iconClass: "icon-[lucide--redo-dot]", key: "ignore", labelKey: "nativeIgnore" },
+    // ComfyUI 1.58.x 原生刷新按钮：只有 testid + icon class，此前未定义 ⇒ 无中文。
+    { testId: "refresh-button", iconClass: "icon-[lucide--refresh-cw]", key: "refresh", labelKey: "nativeRefresh" },
     { iconClass: "icon-[comfy--mask]", key: "mask", labelKey: "nativeMask" },
-    // Subgraph edit/publish buttons only have Lucide icon classes (no testid).
     { iconClass: "icon-[lucide--settings-2]", key: "editSubgraph", labelKey: "nativeEditSubgraph" },
     { iconClass: "icon-[lucide--book-open]", key: "publishSubgraph", labelKey: "nativePublishSubgraph" },
-    { testId: "more-options-button", key: "more", labelKey: null },
+    { testId: "more-options-button", iconClass: "icon-[lucide--more-vertical]", key: "more", labelKey: null },
 ]);
 const MINI_ICON = Object.freeze({
     delete: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg>',
     info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01" stroke-linecap="round"/></svg>',
     color: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="8"/></svg>',
-    frame: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/><path d="M8 12h8M12 8v8"/></svg>',
     subgraph: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M21 16v5h-5"/><path d="M8 8l8 8M16 8l-8 8"/></svg>',
     editSubgraph: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>',
     publishSubgraph: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>',
     ignore: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0 1 13.5-5.8L20 9"/><path d="M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-13.5 5.8L4 15"/></svg>',
+    refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></svg>',
     mask: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z"/><path d="M12 7v13"/><path d="M7 14c2.5 1.5 7.5 1.5 10 0"/></svg>',
     palette: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18h1.2a2 2 0 0 0 0-4H12a1.7 1.7 0 0 1 0-3.4h2a4 4 0 0 0 0-8Z"/><circle cx="7.5" cy="11" r=".8" fill="currentColor"/><circle cx="10" cy="7.5" r=".8" fill="currentColor"/><circle cx="14" cy="7.5" r=".8" fill="currentColor"/></svg>',
     arrange: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg>',
     align: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 6h16M7 12h10M5 18h14"/><path d="M12 3v18" stroke-dasharray="1 3"/></svg>',
     node: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg>',
+    // 分组：虚线容器 + 两个节点，和"自动排列"的四个实心方块区分开。
+    group: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.2" y="5.2" width="17.6" height="13.6" rx="3" stroke-dasharray="3 2.6"/><rect x="7.4" y="9.6" width="4.2" height="4.2" rx="1"/><rect x="14.2" y="9.6" width="3" height="4.2" rx="1"/></svg>',
     autoConnect: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.7 7.6-4.4M8.2 13.3l7.6 4.4"/></svg>',
     replace: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-9a4 4 0 0 0-4 4v1"/><path d="m17 4 3 3-3 3"/><path d="M4 17h9a4 4 0 0 0 4-4v-1"/><path d="m7 20-3-3 3-3"/></svg>',
     collapse: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m8 3 4 4 4-4M12 7V2"/><path d="m8 21 4-4 4 4M12 17v5"/><path d="M4 12h16"/></svg>',
@@ -101,6 +116,9 @@ const TOOLBOX_ROOT_SELECTOR = [
 ].join(",");
 const _commandTooltips = new Map();
 const _commandIcons = new Map();
+// 扩展命令自带 svg（registerHubBarButton({svg})）。它没有 MINI_ICON 常量
+// 可用，但仍必须走统一 skin，否则图注会压在原生图标上。
+const _extraSvgs = new Map();
 let _tooltipObserver = null;
 let _tooltipRefreshQueued = false;
 let _offHubBarLangChange = null;
@@ -330,7 +348,13 @@ function _restoreMiniBarsForSelectionChange() {
 }
 
 function _queueMiniBarSelectionRestore() {
-    requestAnimationFrame(() => requestAnimationFrame(_restoreMiniBarsForSelectionChange));
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+        _restoreMiniBarsForSelectionChange();
+        // 选区变化会让 Vue 重建 selection-toolbox 的按钮：新按钮没有 caption /
+        // 去重标记。必须在两帧后重新 skin + 去重，否则颜色无中文、对齐入口复活。
+        // 见真机证据：初次注册时的单次调用早于按钮渲染。
+        _applySelectionToolboxCaptions();
+    }));
 }
 
 function _installMiniBarSelectionRestore() {
@@ -393,7 +417,9 @@ let _nativeColorObserver = null;
 let _nativeColorSyncQueued = false;
 
 function _isNativeColorPickerOpen(toolbox) {
-    const button = toolbox.querySelector('button[data-testid="color-picker-button"]');
+    // ComfyUI 1.58.5 起 testid 落在 PrimeVue 组件包装层，不保证直接是 button。
+    const marker = toolbox.querySelector('[data-testid="color-picker-button"]');
+    const button = marker ? (_buttonAnchor(marker) || marker) : null;
     if (!button) return false;
     // Modern ComfyUI toggles the inline popup via component state; the button
     // may expose aria-expanded when it is implemented as a menu trigger.
@@ -528,10 +554,24 @@ function _ensureSelectionToolboxCaptions() {
         /* Keep the native ComfyUI color picker popup and its contents visible
            even though its parent toolbox is hidden. */
         [data-testid="selection-toolbox"][data-wosai-mini-popup-hidden] button[data-testid="color-picker-button"] ~ .absolute,
-        [data-testid="selection-toolbox"][data-wosai-mini-popup-hidden] button[data-testid="color-picker-button"] ~ .absolute * {
+        [data-testid="selection-toolbox"][data-wosai-mini-popup-hidden] button[data-testid="color-picker-button"] ~ .absolute *,
+        [data-testid="selection-toolbox"][data-wosai-mini-popup-hidden] [data-testid="color-picker-button"] ~ .absolute,
+        [data-testid="selection-toolbox"][data-wosai-mini-popup-hidden] [data-testid="color-picker-button"] ~ .absolute * {
             visibility:visible!important;
             opacity:1!important;
             pointer-events:auto!important;
+        }
+        /* 对齐入口去重：AusBoss 的英文弱面板 + ComfyUI 原生 ArrangeButton
+           都与 WOSAI 中文对齐面板（能力超集）重复。隐藏重复入口，只留一个可信来源。 */
+        [data-testid="selection-toolbox"] button[data-wosai-dedupe-align],
+        /* 原生 GroupSelectedNodes（译名"框选节点"）与 WOSAI 分组同源同能力，
+           一功能一入口：隐藏原生那颗，只留 WOSAI 分组。 */
+        [data-testid="selection-toolbox"] button[data-wosai-dedupe-group],
+        [data-testid="selection-toolbox"] button:has(.ausboss-line-up-icon),
+        /* AusBoss 面板本身挂在 body 上：入口按钮虽已隐藏但 DOM 仍在，
+           命令面板仍可打开它。面板级兜底隐藏，确保「一功能一入口」。 */
+        body > .ausboss-line-up {
+            display:none!important;
         }
         .wosai-mini-compact-toggle[data-wosai-mini-popup-hidden] {
             visibility:hidden!important;
@@ -749,14 +789,15 @@ function _applySelectionToolboxCaptions() {
                 actionLabel = t("menus.layoutToolkit.expandLabel");
             }
             if (actionKey) _skinMiniButton(button, actionKey, actionLabel);
-            else button.setAttribute("data-wosai-mini-caption", label);
+            else if (!_skinExtraMiniButton(button, commandId, label)) button.setAttribute("data-wosai-mini-caption", label);
         });
     }
     _applyNativeSelectionToolboxCaptions();
 }
 
-function _skinMiniButton(button, key, label) {
-    if (!button || !MINI_ICON[key]) return;
+function _skinMiniButton(button, key, label, svg) {
+    const markup = svg || MINI_ICON[key];
+    if (!button || !markup) return;
     button.setAttribute("data-wosai-mini-skinned", "");
     button.setAttribute("data-wosai-mini-action", key);
     if (label) button.setAttribute("data-wosai-mini-caption", label);
@@ -773,12 +814,23 @@ function _skinMiniButton(button, key, label) {
     }
     if (icon.dataset.wosaiMiniIcon !== key) {
         icon.dataset.wosaiMiniIcon = key;
-        icon.innerHTML = MINI_ICON[key];
+        icon.innerHTML = markup;
     }
     if (AUTO_HIDE_MINI_ACTIONS.has(key) && !button.hasAttribute("data-wosai-mini-auto-hide")) {
         button.setAttribute("data-wosai-mini-auto-hide", "");
         button.addEventListener("click", () => requestAnimationFrame(() => _hideMiniBarAfterAction(button)));
     }
+}
+
+/**
+ * 扩展命令的通用 skin 兜底：命令自带 svg 时按同款 42×58 布局渲染。
+ * 未命中时返回 false，调用方仍回落到纯图注（保持旧行为）。
+ */
+function _skinExtraMiniButton(button, commandId, label) {
+    const svg = _extraSvgs.get(commandId);
+    if (!svg) return false;
+    _skinMiniButton(button, commandId.slice(EXTRA_COMMAND_PREFIX.length), label, svg);
+    return true;
 }
 
 function _captionNativeMiniButton(button, label) {
@@ -813,6 +865,42 @@ function _selectionToolboxContent(toolbox) {
     return toolbox.querySelector('[data-pc-section="content"],.p-panel-content') || toolbox;
 }
 
+/**
+ * 双路定位原生工具按钮：testId 优先（组件包装层也认），iconClass 兜底。
+ * ComfyUI 1.58.x 的 Button 组件 inheritAttrs:false，data-testid 不一定落在
+ * <button> 上；只靠 testId→closest(button) 会静默失效。图标 <i> 一定在按钮
+ * 内部（源码已核实全部原生按钮），故 icon→closest(button) 是可靠回退。
+ */
+function _findNativeToolboxButton(toolbox, action) {
+    const buttons = [...toolbox.querySelectorAll("button,[role='button']")];
+    if (action.testId) {
+        const marked = toolbox.querySelector(`[data-testid="${action.testId}"]`);
+        const anchor = marked
+            ? (_buttonAnchor(marked)
+                || (marked.matches?.("button,[role='button']") ? marked : null))
+            : null;
+        if (anchor) return anchor;
+    }
+    if (action.ariaLabelKey) {
+        // 颜色按钮：真机 aria-label 随界面语言变化且与 nativeColor 文案一致
+        // （zh=颜色 / en=Color）。只认按钮自身 aria，不碰弹窗色块。
+        const wanted = t(`menus.layoutToolkit.${action.ariaLabelKey}`);
+        const byAria = buttons.find((b) => (b.getAttribute("aria-label") || "").trim() === wanted);
+        if (byAria) return byAria;
+        // 结构兜底：pi-circle-fill + chevron-down 同处一个按钮；弹窗色块只有
+        // 单个 pi-circle-fill，不会同时带 chevron-down，故不会误命中。
+        const byShape = buttons.find((b) =>
+            b.querySelector("i.pi.pi-circle-fill") && b.querySelector(".icon-\\[lucide--chevron-down\\]"));
+        if (byShape) return byShape;
+    }
+    if (action.iconClass) {
+        const icon = [...toolbox.querySelectorAll("i")]
+            .find((el) => el.classList.contains(action.iconClass));
+        return _buttonAnchor(icon);
+    }
+    return null;
+}
+
 function _applyNativeSelectionToolboxCaptions() {
     _restoreMiniBarsForSelectionChange();
     document.querySelectorAll('[data-testid="selection-toolbox"]').forEach((toolbox) => {
@@ -820,14 +908,7 @@ function _applyNativeSelectionToolboxCaptions() {
         toolbox.setAttribute("data-theme", getGlassTheme());
         _selectionToolboxContent(toolbox).setAttribute("data-wosai-mini-bar", "");
         for (const action of NATIVE_MINI_ACTIONS) {
-            let button = null;
-            if (action.testId) {
-                button = toolbox.querySelector(`button[data-testid="${action.testId}"]`);
-            } else if (action.iconClass) {
-                const icon = [...toolbox.querySelectorAll("i")]
-                    .find((el) => el.classList.contains(action.iconClass));
-                button = _buttonAnchor(icon);
-            }
+            const button = _findNativeToolboxButton(toolbox, action);
             if (button) {
                 const label = action.labelKey
                     ? t(`menus.layoutToolkit.${action.labelKey}`)
@@ -835,30 +916,66 @@ function _applyNativeSelectionToolboxCaptions() {
                 _skinMiniButton(button, action.key, label);
             }
         }
-        const frameIcon = [...toolbox.querySelectorAll("i")]
-            .find((icon) => icon.classList.contains("icon-[lucide--frame]"));
-        const frameButton = _buttonAnchor(frameIcon);
-        if (frameButton) _skinMiniButton(frameButton, "frame", t("menus.layoutToolkit.nativeFrame"));
+        const frameButton = _findNativeToolboxButton(
+            toolbox,
+            { iconClass: "icon-[lucide--frame]" }
+        );
+        if (frameButton) _dedupeNativeGroupButton(frameButton);
 
-        // ComfyUI adds this native split-button only for multi-selection. It
-        // is not registered through our command bridge, so caption it by its
-        // accessible label while preserving its own icon and dropdown action.
-        const arrangeButton = [...toolbox.querySelectorAll("button")].find((button) => {
-            const marker = [
-                button.getAttribute("data-testid"),
-                button.getAttribute("aria-label"),
-                button.getAttribute("data-tooltip"),
-                button.getAttribute("title"),
-            ].filter(Boolean).join(" ");
-            return /\barrange\b|\u6392\u5217/i.test(marker);
-        });
-        if (arrangeButton) {
-            _captionNativeMiniButton(
-                arrangeButton,
-                _nativeMiniButtonLabel(arrangeButton) || t("menus.layoutToolkit.nativeArrange")
-            );
+        // 对齐入口去重（真机 DOM 证据驱动，2026-12-07）：
+        //  - 第三方 AusBoss line-up 按钮（英文弱面板）
+        //  - 原生「整理」按钮：aria=整理，图标 icon-[lucide--layout-dashboard]
+        //    （旧版为 layout-grid；tooltip=将节点对齐为行和列，并使间距匀称）
+        //  - 原生「对齐」按钮：aria=对齐，图标 icon-[lucide--align-start-vertical] + chevron-down
+        // 三者都与 WOSAI 中文对齐面板重复，且面板是能力超集 ⇒ 只留 WOSAI 入口。
+        // ⚠️ 不能用 aria 文案硬匹配：真机 WOSAI 自己 skin 过的按钮 aria 也是"对齐"，
+        //    必须用图标 class 精确识别，且跳过已 skinned 的按钮。
+        _dedupeAlignButtons(toolbox);
+    });
+}
+
+/**
+ * 隐藏 ComfyUI 原生的「建组」按钮。
+ *
+ * 真机命令表证据（2026-12-07）：`icon-[lucide--frame]` 那颗按钮的 command 是
+ * `Comfy.Graph.GroupSelectedNodes`，handler 就是 `new LGraphGroup()` + resizeTo
+ * ——它建的是**分组**，不是"框选/适配视口"。中文界面把它译成「框选节点」，
+ * 于是同一个能力在工具栏出现两次，其中一次名字还误导。
+ * 与对齐入口同一处理原则：一功能一入口，保留 WOSAI 的分组（能力超集）。
+ */
+function _dedupeNativeGroupButton(button) {
+    if (!button || button.hasAttribute("data-wosai-mini-skinned")) return;
+    button.setAttribute("data-wosai-dedupe-group", "");
+}
+
+/**
+ * 隐藏重复的原生对齐入口。图标 class 来自真机 dump（ComfyUI 1.58.x）：
+ *   整理 = icon-[lucide--layout-dashboard]（旧版 layout-grid 一并兼容）
+ *   对齐 = icon-[lucide--align-start-vertical]
+ * AusBoss = .ausboss-line-up-icon
+ * 用 class 而非 aria 文本，避免误伤 WOSAI 自己 skinned 的"对齐"按钮。
+ */
+function _dedupeAlignButtons(toolbox) {
+    const DEDUPE_ICONS = [
+        "icon-[lucide--layout-dashboard]",
+        "icon-[lucide--layout-grid]",
+        "icon-[lucide--align-start-vertical]",
+    ];
+    toolbox.querySelectorAll(".ausboss-line-up-icon").forEach((icon) => {
+        const button = _buttonAnchor(icon)
+            || (icon.matches?.("button,[role='button']") ? icon : null);
+        if (button && !button.hasAttribute("data-wosai-mini-skinned")) {
+            button.setAttribute("data-wosai-dedupe-align", "");
         }
     });
+    for (const icon of toolbox.querySelectorAll("i")) {
+        const cls = typeof icon.className === "string" ? icon.className : "";
+        if (!DEDUPE_ICONS.some((name) => cls.includes(name))) continue;
+        const button = _buttonAnchor(icon);
+        if (button && !button.hasAttribute("data-wosai-mini-skinned")) {
+            button.setAttribute("data-wosai-dedupe-align", "");
+        }
+    }
 }
 
 function _attributeValue(value) {
@@ -1175,25 +1292,26 @@ async function _openCoreAction(action) {
 }
 
 async function _runExtraAction(id, event) {
-    let loaded = null;
-    if (id === "autoConnect" && typeof window.__wosaiAutoConnect !== "function") {
-        loaded = await _loadCoreModules(["autoConnect"], id);
-    }
-    const direct = window.__wosaiAutoConnect || loaded?.get("autoConnect")?.wosaiAutoConnectSelected;
-    if (typeof direct === "function") {
-        direct();
+    // autoConnect 有专属的 window 桥与懒加载模块；这条快捷路径必须只对
+    // autoConnect 生效。此前它对任何 id 都取 window.__wosaiAutoConnect，
+    // 导致后续新增的扩展命令（如 group）点了没反应、实际跑的是速联。
+    if (id === "autoConnect") {
+        let loaded = null;
+        if (typeof window.__wosaiAutoConnect !== "function") {
+            loaded = await _loadCoreModules(["autoConnect"], id);
+        }
+        const direct = window.__wosaiAutoConnect || loaded?.get("autoConnect")?.wosaiAutoConnectSelected;
+        if (typeof direct === "function") {
+            direct();
+            return;
+        }
+        quickToast(t("menus.hubBar.linkNotLoaded"));
         return;
     }
     const entry = _extras().get(id);
     if (typeof entry?.onClick === "function") {
         entry.onClick(event);
-        return;
     }
-    if (id === "autoConnect" && typeof window.__wosaiAutoConnect === "function") {
-        window.__wosaiAutoConnect();
-        return;
-    }
-    if (id === "autoConnect") quickToast(t("menus.hubBar.linkNotLoaded"));
 }
 
 function _getSelectionToolboxCommands(selectedItem) {
@@ -1257,6 +1375,7 @@ function _registerExtraCommand(def) {
     if (window[EXTRA_REGISTERED_KEY].has(def.id)) return;
     window[EXTRA_REGISTERED_KEY].add(def.id);
     const commandId = `${EXTRA_COMMAND_PREFIX}${def.id}`;
+    if (typeof def.svg === "string" && def.svg) _extraSvgs.set(commandId, def.svg);
     const label = t(def.hubLabelKey || def.labelKey || def.id);
     app.registerExtension({
         name: `WOSAI.SelectionToolbox.${def.id}`,

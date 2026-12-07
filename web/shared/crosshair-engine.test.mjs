@@ -45,3 +45,30 @@ test('null drag 安全', () => {
 test('空 others 安全', () => {
     assert.strictEqual(computeGuides(B(0, 0, 10, 10), []).vLines.length, 0);
 });
+
+// ── 吸附增强：segments / sticky ──
+test('参考线段带范围，可只画相关区域', () => {
+    const g = computeGuides(B(103, 300, 80, 40), others, 8);
+    assert.ok(g.vSegments.length >= 1);
+    assert.equal(g.vSegments[0].pos, 100);
+    assert.equal(g.vSegments[0].min, 100);
+    assert.equal(g.vSegments[0].max, 140);
+    assert.equal(g.anchorX, 100);
+});
+
+test('sticky 目标放宽阈值，避免边缘反复跳线', () => {
+    // 普通阈值下 -12 超出 8；sticky 目标 180 放宽到 12 后应命中
+    const drag = B(192, 300, 80, 40);
+    assert.equal(computeGuides(drag, others, 8).snapDX, 0);
+    const g = computeGuides(drag, others, 8, { stickyX: 180 });
+    assert.equal(g.snapDX, -12);
+    assert.equal(g.anchorX, 180);
+});
+
+test('相同锚点多元素线段合并取并集', () => {
+    const refs = [B(100, 100, 80, 40), B(100, 300, 80, 40)];
+    const g = computeGuides(B(103, 200, 80, 40), refs, 8);
+    const seg = g.vSegments.find(s => s.pos === 100);
+    assert.equal(seg.min, 100);
+    assert.equal(seg.max, 340);
+});

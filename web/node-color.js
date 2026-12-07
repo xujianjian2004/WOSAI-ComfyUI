@@ -26,6 +26,7 @@ import {
 import { createNodeColorState } from "./shared/node-color-state.js";
 import { placeFloatingPanel } from "./shared/viewport-layout.js";
 import { patchMethod } from "./shared/method-patch.js";
+import { installGroupTitleRenderer } from "./shared/group-title-render.js";
 
 // Shared gradient state - set by setup() for access from applyColor()
 let _refreshDOMGradients = null;
@@ -41,6 +42,8 @@ const _canvasPatchDisposers = [];
 
 // 原型 hook 原函数引用（供 remove() 还原，防热重载 --watch 叠套）
 const _protoRefs = {};
+// 分组标题渲染补丁的卸装句柄（原型 + 全局常量的还原都在模块内部完成）
+let _disposeGroupTitleRender = null;
 
 // ── 取色历史 & 自定义预设 ──
 // 数据与持久化迁至 lib/color-store.js（localStorage + 服务端 JSON 双层）
@@ -1829,30 +1832,16 @@ app.registerExtension({
             if (!this._gradient) delete this._gradient;
         });
 
-        // 分组框标题文字强制白色：LiteGraph 原生 LGraphGroup.draw() 中标题文字
-        // 与分组底色/描边共用同一个 fillStyle（group.color），从未单独设置，
-        // 导致上色后分组框标题文字与背景同色、难以辨认。
-        // 这里在原生绘制完成后，用白色在同样位置重绘一次标题文字。
-        // 注：曾尝试按背景亮度自动选择黑/白对比色，但"高级配色"/随机/预设等入口
-        // 写入 group.color 时都不会像 applyTheme 那样调用 deriveDarkBg 变暗，
-        // 用户选中的颜色亮度不受控，自动对比色经常判定为黑字，不符合预期——
-        // 因此改为统一强制白色，与其它上色入口的预期保持一致。
+        // 分组标题渲染（强制白字 + 按 group.font_size 缩放 + 字号随工作流持久化）
+        // 全部落在 shared/group-title-render.js：node-color 只负责装上/卸下。
+        // 拆出去的直接原因：这段逻辑让 node-color 顶到单文件体积预算上限（每加一行
+        // 都要动预算），而它跟配色无关，属于「分组标题怎么画」的独立关注点。
         if (typeof LGraphGroup !== "undefined") {
-            hookProto(LGraphGroup.prototype, 'draw', (origDraw) => function(canvas, ctx) {
-                const result = origDraw ? origDraw.call(this, canvas, ctx) : undefined;
-                const GROUP_TEXT_SIZE   = LiteGraph.GROUP_TEXT_SIZE   || 20;
-                const GROUP_FONT        = LiteGraph.GROUP_FONT        || 'Inter';
-                const NODE_TITLE_HEIGHT = LiteGraph.NODE_TITLE_HEIGHT || 30;
-                const [ox, oy] = this._pos || this.pos || [0, 0];
-                ctx.save();
-                ctx.globalAlpha = canvas.editor_alpha ?? 1;
-                ctx.fillStyle = getWOSAIVar('--ws-nc-group-title-color');
-                ctx.font = `${GROUP_TEXT_SIZE}px ${GROUP_FONT}`;
-                ctx.textAlign = 'left';
-                ctx.textBaseline = 'middle';
-                ctx.fillText(this.title + (this.pinned ? '📌' : ''), ox + GROUP_TEXT_SIZE / 2, oy + NODE_TITLE_HEIGHT / 2 + 1);
-                ctx.restore();
-                return result;
+            _disposeGroupTitleRender?.();
+            _disposeGroupTitleRender = installGroupTitleRenderer({
+                liteGraph: LiteGraph,
+                LGraphGroup,
+                resolveColor: () => getWOSAIVar('--ws-nc-group-title-color'),
             });
         }
     },
@@ -1901,6 +1890,9 @@ app.registerExtension({
                 if (LGraphGroup.prototype[name] && LGraphGroup.prototype[name]._wosaiWrapped) LGraphGroup.prototype[name] = orig;
             }
         }
+        // 分组标题渲染补丁整体卸装（含同名 serialize/configure 与 titleHeight getter）
+        _disposeGroupTitleRender?.();
+        _disposeGroupTitleRender = null;
 
         // 移除本扩展加载的 CSS / style 标签
         const link = document.getElementById("wosai-os-color-css");

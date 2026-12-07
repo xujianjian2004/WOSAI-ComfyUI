@@ -129,7 +129,7 @@ export function compute(boxes, cmd, opts = {}) {
 // ── 尺寸统一 resize(boxes, cmd, opts) ──────────────────────────────────────
 //   cmd : 'eq_w'(等宽) | 'eq_h'(等高) | 'eq_both'(等尺寸)
 //   opts: { base:'max'|'anchor', anchorIndex }
-//     base='max'   → 取所有盒的最大 w/h 为基准（默认）
+//     base='max'   → 取所有盒的最大 w/h 为基准（默认，面板上的三个按钮都用它）
 //     base='anchor'→ 取 boxes[anchorIndex]（缺省为最后一个）的 w/h 为基准
 //   只算新 w/h（不动 x/y）；返回盒副本，入参不可变。
 export function resize(boxes, cmd, opts = {}) {
@@ -147,6 +147,21 @@ export function resize(boxes, cmd, opts = {}) {
         const nb = { ...b };
         if (cmd === 'eq_w' || cmd === 'eq_both') nb.w = tw;
         if (cmd === 'eq_h' || cmd === 'eq_both') nb.h = th;
+        return nb;
+    });
+}
+
+/**
+ * 各自收紧到自然尺寸：单个节点也可用（Majordomo 的 size-min 语义）。
+ * 调用方把 computeSize() 的结果放进 naturalW / naturalH；缺失或非法的字段保持不变。
+ * 返回盒副本，入参不可变。
+ */
+export function shrink(boxes) {
+    if (!Array.isArray(boxes) || !boxes.length) return [];
+    return boxes.map(b => {
+        const nb = { ...b };
+        if (Number.isFinite(b.naturalW) && b.naturalW > 0) nb.w = b.naturalW;
+        if (Number.isFinite(b.naturalH) && b.naturalH > 0) nb.h = b.naturalH;
         return nb;
     });
 }
