@@ -65,8 +65,9 @@ test("尺寸夹取保持「只抬升、不收缩」语义（行为断言）", ()
     assert.deepEqual(liftToMinimum([100, 80], [120, 60]), [120, 80]);
     assert.deepEqual(liftToMinimum([400, 500], [120, 60]), [400, 500]);
     assert.deepEqual(liftToMinimum(undefined, [120, 60]), [120, 60]);
-    assert.deepEqual(scaledDimensions(375, 200, 2, IG_WIDGET_HOST_INSET, 4), [790, 408]);
-    assert.deepEqual(scaledDimensions(375, 200, 0, IG_WIDGET_HOST_INSET), [395, 200]);
+    assert.deepEqual(scaledDimensions(375, 200, 2, IG_WIDGET_HOST_INSET, 4), [798, 408]);
+    // 375 内容 + 24 宿主内缩（经典 20 / Nodes 2.0 24，取大者）
+    assert.deepEqual(scaledDimensions(375, 200, 0, IG_WIDGET_HOST_INSET), [399, 200]);
 });
 
 function extractSliderHandler(code, eventName) {

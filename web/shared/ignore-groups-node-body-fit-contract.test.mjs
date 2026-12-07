@@ -4,7 +4,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 // 契约：忽略编组节点的固定宽度内容必须始终居中于宿主卡片，且不得溢出边界。
-// 背景：DOM Widget 实际可用宽 = node.size − 宿主内缩（经典 20、Nodes 2.0 12）。
+// 背景：DOM Widget 实际可用宽 = node.size − 宿主内缩（经典 20、Nodes 2.0 24）。
 // 旧实现按 isNodes20Mode() 补偿，但节点创建期 Vue body 未挂载 ⇒ 补偿恒 0；
 // 且 LiteGraph 的 setSize 不读 node.minSize ⇒ 拖拽/恢复可把节点压到内容宽度以下。
 function source(relativePath) {
@@ -25,7 +25,8 @@ function scaledSizeBody() {
 test("宽度补偿是无状态常量，覆盖两种前端的宿主内缩", () => {
     const m = IG.match(/const IG_WIDGET_HOST_INSET = (\d+);/);
     assert.ok(m, "缺少 DOM Widget 宿主内缩补偿常量");
-    assert.ok(Number(m[1]) >= 20, "补偿必须 ≥ 经典模式的宿主内缩 20");
+    // 实测：经典 20、Nodes 2.0 24（12/边）⇒ 常量为两者最大值，否则 Nodes 2.0 下内容溢出
+    assert.ok(Number(m[1]) >= 24, "补偿必须覆盖两种宿主内缩的最大值 24");
 
     const body = scaledSizeBody();
     const widthLine = body.split("\n").find((line) => line.includes("calcWidth()"));

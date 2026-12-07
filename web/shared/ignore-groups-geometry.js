@@ -44,8 +44,11 @@ export function rectangleInside(inner, outer) {
 
 // ── 节点尺寸策略（供 ignore-groups.js 与契约测试共用） ──
 
-/** 两代前端 DOM widget 宿主内缩不同，取较大常量避免创建期模式探测恒假。 */
-export const IG_WIDGET_HOST_INSET = 20;
+/** 两代前端 DOM widget 宿主内缩不同，取较大常量避免创建期模式探测恒假。
+ *  实测（前端 1.58.5，node.size[0]=395）：经典宿主 375（内缩 20）、
+ *  Nodes 2.0 宿主 371（内缩 24）⇒ 只按 20 补偿时 Nodes 2.0 下固定宽度内容
+ *  两侧各溢出 2px。取两者最大值，经典模式多出的 4px 由 flex 居中吸收。 */
+export const IG_WIDGET_HOST_INSET = 24;
 
 export function scaledDimensions(contentWidth, contentHeight, scale, inset, padY = 0) {
     const s = scale > 0 ? scale : 1;

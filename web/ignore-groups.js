@@ -218,8 +218,10 @@ function buildWosaiIgnoreGroupsUI(node) {
        宽度：calcWidth() 已是与内容无关的常量 → 无状态、重建后必然复现同值。
        高度：calcHeight() 随可见编组数实时增长（见其定义）。
 
-       ⚠️ 宿主内缩是「node.size − DOM Widget 实际可用宽」，实测经典模式 20、
-       Nodes 2.0 模式 12（两种前端对 widget 容器各有自己的盒模型内缩）。
+       ⚠️ 宿主内缩是「node.size − DOM Widget 实际可用宽」，实测（前端 1.58.5，
+       node.size[0]=395）：经典模式 395−375=20，Nodes 2.0 模式 395−371=24
+       （12 是单边值，两侧合计 24——早先把 12 当成合计值，导致 Nodes 2.0
+       下固定宽度内容两侧各溢出 2px）。
        旧实现用 isNodes20Mode() 判定后按 2×padding 补偿，但节点创建时 Vue
        node-body 尚未挂载，判定必为 false ⇒ 补偿恒 0，contentEl 固定宽度
        溢出宿主，表现为「胶囊贴边 / 超出节点卡片边界」。改为统一按两者较大值
@@ -227,7 +229,7 @@ function buildWosaiIgnoreGroupsUI(node) {
 
        ——同样不恢复旧的 hostRightComp 运行时测量补偿：那是有状态变量，
          Fix node(recreate) 后归零且无人重算，正是右内边距丢失的根因。 */
-    const IG_WIDGET_HOST_INSET = 20;
+    const IG_WIDGET_HOST_INSET = 24;
     function scaledSize() {
         const s = (igScale && igScale > 0) ? igScale : 1;
         const padY = isNodes20Mode() ? 2 * _igResolveLen("--ws-ig-node-body-padding-y") : 0;
