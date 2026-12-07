@@ -6,16 +6,16 @@ WOSAI-ComfyUI v2.1.11 是穿山阅海维护的 ComfyUI 节点与画布增强扩�
 
 以下截图取自经典画布、暗色主题、100% 缩放的真实运行界面（点击可查看原尺寸）。
 
-![画布与节点](docs/images/canvas-overview.png)
+![画布与节点](docs/images/canvas-overview.webp)
 
 | 配色与上色预设 | 对齐工具 |
 | :---: | :---: |
-| <a href="docs/images/color-and-presets.png"><img src="docs/images/color-and-presets.png" width="100%" alt="配色悬浮条与按节点类型快速上色预设"></a> | <a href="docs/images/align-toolkit.png"><img src="docs/images/align-toolkit.png" width="100%" alt="对齐工具面板"></a> |
+| <a href="docs/images/color-and-presets.webp"><img src="docs/images/color-and-presets.webp" width="100%" alt="配色悬浮条与按节点类型快速上色预设"></a> | <a href="docs/images/align-toolkit.webp"><img src="docs/images/align-toolkit.webp" width="100%" alt="对齐工具面板"></a> |
 | 选中节点后浮动出现配色条；「预设」按节点类型提供纯色与渐变方案，可批量上色。 | 排列、四向对齐、等宽/等高/等尺寸与单侧拉伸；面板自动避开顶部工具栏。 |
 
 | 悬浮球启动器 | 提示词预设管理 |
 | :---: | :---: |
-| <a href="docs/images/launcher-orbs.png"><img src="docs/images/launcher-orbs.png" width="100%" alt="悬浮球与收藏/配色/对齐/节点四个子球"></a> | <a href="docs/images/preset-manager.png"><img src="docs/images/preset-manager.png" width="100%" alt="提示词预设管理节点"></a> |
+| <a href="docs/images/launcher-orbs.webp"><img src="docs/images/launcher-orbs.webp" width="100%" alt="悬浮球与收藏/配色/对齐/节点四个子球"></a> | <a href="docs/images/preset-manager.webp"><img src="docs/images/preset-manager.webp" width="100%" alt="提示词预设管理节点"></a> |
 | 点击悬浮球展开子球，快捷键 `C` / `P` / `D` / `J` 可直达对应面板。 | 按分类检索中英文提示词预设，支持分页、导入导出与单条/全部输出。 |
 
 ## 安装
