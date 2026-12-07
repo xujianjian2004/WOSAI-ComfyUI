@@ -13,6 +13,7 @@ import { quickToast } from "./toast.js";
 import { makeDraggable } from "./shared-utils.js";
 import { calcSnapToNodeSide, getSelectedNodes, getSelectedGroups } from "./canvas-utils.js";
 import { registerSelectionFollower } from "./selection-follow.js";
+import { getTopToolbarRect, resolveFloatingPanelPosition } from "./panel-placement.js";
 import { WOSAI_COPYRIGHT } from "./constants.js";
 
 const PANEL_ID = "wosai-align-panel";
@@ -489,8 +490,16 @@ export function openGroupPanel() {
     _hookGroupPanelSelection();
     if (first) {
         const r = _groupPanel.getBoundingClientRect();
-        _groupPanel.style.left = Math.round((window.innerWidth - r.width) / 2) + "px";
-        _groupPanel.style.top = Math.round((window.innerHeight - r.height) / 2) + "px";
+        const pos = resolveFloatingPanelPosition({
+            x: (window.innerWidth - r.width) / 2,
+            y: (window.innerHeight - r.height) / 2,
+            width: r.width,
+            height: r.height,
+            viewport: { width: window.innerWidth, height: window.innerHeight },
+            toolbar: getTopToolbarRect(),
+        });
+        _groupPanel.style.left = Math.round(pos.x) + "px";
+        _groupPanel.style.top = Math.round(pos.y) + "px";
     }
 }
 
@@ -829,7 +838,14 @@ export function openPanel({ anchorSelection = false } = {}) {
     const r = _panel.getBoundingClientRect();
     const pos = anchorSelection
         ? calcSnapToNodeSide(r.width, r.height, undefined, getSelectedNodes())
-        : { x: (window.innerWidth - r.width) / 2, y: (window.innerHeight - r.height) / 2 };
+        : resolveFloatingPanelPosition({
+            x: (window.innerWidth - r.width) / 2,
+            y: (window.innerHeight - r.height) / 2,
+            width: r.width,
+            height: r.height,
+            viewport: { width: window.innerWidth, height: window.innerHeight },
+            toolbar: getTopToolbarRect(),
+        });
     _panel.style.left = Math.round(pos.x) + "px";
     _panel.style.top = Math.round(pos.y) + "px";
     if (anchorSelection) {

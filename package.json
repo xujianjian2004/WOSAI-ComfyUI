@@ -1,6 +1,6 @@
 {
   "name": "wosai-comfyui",
-  "version": "2.1.10",
+  "version": "2.1.11",
   "description": "WOSAI ComfyUI custom nodes frontend",
   "author": "穿山阅海",
   "type": "module",

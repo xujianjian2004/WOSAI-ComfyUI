@@ -2,6 +2,8 @@
 // 选中节点 / 分组检测 —— 统一实现，所有模块共享
 // 由 color-bar.js / node-color.js / layout-toolkit.js / node-bookmark.js 共同引用
 
+import { getTopToolbarRect, resolveFloatingPanelPosition } from "./panel-placement.js";
+
 /**
  * 判断对象是否为分组（LGraphGroup）
  * 三路检测：instanceof → recomputeInsideNodes → constructor.name
@@ -148,5 +150,15 @@ export function calcSnapToNodeSide(panelW, panelH, gap = 12, selectedNodes = nul
     const desiredX = preferRight ? maxX + gap : minX - panelW - gap;
     const maxPanelX = Math.max(inset, viewportW - panelW - inset);
     const clampedX = Math.max(inset, Math.min(desiredX, maxPanelX));
-    return { x: clampedX, y: clampedY };
+    // 选区在画布上半部时 clampedY 会贴到视口顶部，正好压在悬浮的工具栏上，
+    // 故最终位置再过一遍工具栏避让（下移 / 左让 / 右让，取重叠最小者）。
+    return resolveFloatingPanelPosition({
+        x: clampedX,
+        y: clampedY,
+        width: panelW,
+        height: panelH,
+        viewport: { width: viewportW, height: viewportH },
+        inset,
+        toolbar: getTopToolbarRect(),
+    });
 }

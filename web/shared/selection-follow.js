@@ -6,9 +6,23 @@
 // fixed left/top position changes during pan, zoom, selection, or node moves.
 import { app } from "../../../../scripts/app.js";
 import { getSelectedGroups, getSelectedNodes, isGroupObj } from "./canvas-utils.js";
+import { getTopToolbarRect, resolveFloatingPanelPosition } from "./panel-placement.js";
 
 const _followers = new Set();
 let _followFrame = 0;
+
+// 顶部工具栏矩形按时间缓存：跟随循环是逐帧运行的，每帧都去查询 DOM 并读
+// getBoundingClientRect() 会强制同步布局；工具栏自身几乎不动，缓存 400ms 足够。
+let _toolbarRectCache = null;
+let _toolbarRectAt = -Infinity;
+const TOOLBAR_RECT_TTL_MS = 400;
+
+function _toolbarRect(now) {
+    if (now - _toolbarRectAt < TOOLBAR_RECT_TTL_MS) return _toolbarRectCache;
+    _toolbarRectCache = getTopToolbarRect();
+    _toolbarRectAt = now;
+    return _toolbarRectCache;
+}
 
 function _itemBounds(canvas, options) {
     const titleHeight = window.LiteGraph?.NODE_TITLE_HEIGHT || 0;
@@ -62,11 +76,7 @@ function _selectionScreenBounds(canvas = app.canvas, options = {}) {
     };
 }
 
-function _clamp(value, min, max) {
-    return Math.max(min, Math.min(value, Math.max(min, max)));
-}
-
-function _placeFollower(selection, size, options) {
+function _placeFollower(selection, size, options, toolbar = null) {
     const inset = options.inset ?? 8;
     const gap = options.gap ?? 10;
     const viewportWidth = window.innerWidth;
@@ -87,10 +97,16 @@ function _placeFollower(selection, size, options) {
         if (y < inset) y = selection.bottom + gap;
     }
 
-    return {
-        x: _clamp(x, inset, viewportWidth - size.width - inset),
-        y: _clamp(y, inset, viewportHeight - size.height - inset),
-    };
+    // 选区在画布上半部时面板会贴到视口顶部，压在悬浮工具栏上；统一再避让一次。
+    return resolveFloatingPanelPosition({
+        x,
+        y,
+        width: size.width,
+        height: size.height,
+        viewport: { width: viewportWidth, height: viewportHeight },
+        inset,
+        toolbar,
+    });
 }
 
 function _isVisible(element) {
@@ -107,7 +123,7 @@ function _updateFollower(entry) {
     if (!selection) return;
     const rect = element.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    const point = _placeFollower(selection, rect, options);
+    const point = _placeFollower(selection, rect, options, _toolbarRect(Date.now()));
     element.style.left = `${Math.round(point.x)}px`;
     element.style.top = `${Math.round(point.y)}px`;
 }

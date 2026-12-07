@@ -157,7 +157,7 @@ test("自动排列置顶替换旧复合分布按钮：顶部即横向/纵向排�
 });
 
 test("入口版本号随内容递增", () => {
-    assert.match(ext, /web\/layout-toolkit\.js\?v=15/);
+    assert.match(ext, /web\/layout-toolkit\.js\?v=16/);
     // 面板布局（删掉尺寸基准开关那一行）改的是 CSS，两处版本必须成对递增
     assert.match(ext, /web\/styles\/layout-toolkit\.css\?v=29/);
     // 方向键图标尺寸走 --ws-lt-quick-dir-icon-size：令牌文件改动必须同步 dom-widget.js 的预加载版本

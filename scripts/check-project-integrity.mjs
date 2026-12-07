@@ -15,7 +15,9 @@ const EXCLUDED_DIRECTORIES = new Set([
 // 发布校验会在仓库根临时解压出 .wosai-release-<随机> 目录，发布工具的单测会在仓库根
 // 生成 .release-test-<随机> 目录（正常都会被清理，Windows 句柄未及时释放时会残留）。
 // 一旦残留，前者会把 staging 之外的文件算进统计，后者会被重复计入，故按前缀跳过。
-const EXCLUDED_DIRECTORY_PREFIXES = [".wosai-release-", ".release-test-"];
+// Playwright 的产物目录带前导点（.playwright-results / .playwright-artifacts-*），
+// 里面的 trace 资源是第三方样式表与页面快照，按前缀一并跳过。
+const EXCLUDED_DIRECTORY_PREFIXES = [".wosai-release-", ".release-test-", ".playwright-"];
 
 function isExcludedDirectory(name) {
     return EXCLUDED_DIRECTORIES.has(name)
