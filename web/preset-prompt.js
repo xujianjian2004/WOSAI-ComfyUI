@@ -339,10 +339,10 @@ function getTabWidgetHeight(count) {
 
 function measurePresetContentHeight(root) {
   if (!root?.isConnected) return 0;
-  // scrollHeight is measured in the DOM widget's unscaled CSS pixels and
-  // includes overflow from the grid's second row. getBoundingClientRect()
-  // is canvas-zoomed, which can make the second card row appear too short.
-  return Math.ceil(root.scrollHeight);
+  // scrollHeight 是未缩放的 CSS 像素，能包含网格第二行卡片的溢出；但在 Nodes 2.0
+  // 下它比实际渲染高度少两个像素（overflow:hidden 的取整差），会让 widget 申报高
+  // 矮于内容、裁掉卡片底边。offsetHeight 同样不受 canvas 缩放影响，取两者较大值。
+  return Math.ceil(Math.max(root.scrollHeight || 0, root.offsetHeight || 0));
 }
 
 function scheduleNodeLayout(node, count, root) {

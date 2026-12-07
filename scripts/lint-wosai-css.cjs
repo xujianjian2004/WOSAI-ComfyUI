@@ -124,7 +124,9 @@ const PX_WHITELIST = new Set([
   '52px',
 ]);
 
-const IGNORE_PATHS = [/node_modules/, /\.trae/];
+// UI 测试产物（trace 里带第三方 CSS）与构建产物不参与令牌检查，否则跑完
+// Playwright 再跑 quality 会被 trace 内的样式表误判成项目代码。
+const IGNORE_PATHS = [/node_modules/, /\.trae/, /\.playwright-results/, /coverage/, /dist/];
 
 // 路径检查白名单：允许这些反斜杠场景
 const PATH_KEYWORDS_WHITELIST = [

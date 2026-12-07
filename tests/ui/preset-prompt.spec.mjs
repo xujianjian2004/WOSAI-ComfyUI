@@ -83,18 +83,30 @@ async function exerciseNarrowPresetManager(page) {
         const classicBottomGap = Number.isFinite(widgetTop)
             ? node.size[1] - widgetTop - widgetHeight
             : null;
+        // Classic 量的是 canvas 逻辑框（widget 申报底到节点底），Nodes 2.0 只能量
+        // DOM 卡片，卡片里还叠着两层不属于「节点额外给的空白」的内边距：节点 body
+        // 的下内边距、控件根元素自己的下内边距。Classic 下这两层已被算进 widget
+        // 申报高，这里扣掉，两侧量的才是同一个物理量。
+        const bodyPadBottom = nodeBody
+            ? parseFloat(getComputedStyle(nodeBody).paddingBottom) || 0
+            : 0;
+        const rootPadBottom = parseFloat(getComputedStyle(root).paddingBottom) || 0;
+        const nodeBottomGap = nodeContainerRect
+            ? nodeContainerRect.bottom - tabsRect.bottom - bodyPadBottom - rootPadBottom
+            : classicBottomGap;
 
         return {
             nodeWidth: node.size?.[0],
             rootClientWidth: root.clientWidth,
             rootScrollWidth: root.scrollWidth,
             rootRect,
-            nodeBottomGap: nodeContainerRect
-                ? nodeContainerRect.bottom - tabsRect.bottom
-                : classicBottomGap,
+            nodeBottomGap,
             hostBrandFooterDisplay: hostBrandFooter
                 ? getComputedStyle(hostBrandFooter).display
                 : null,
+            // 1.58.5 起节点 body 已不再带 WOSAI 品牌页脚，元素缺失时该断言本就
+            // 无从比较；保留标记以便旧前端上仍能验证「窄节点必须隐藏」。
+            hostBrandFooterPresent: Boolean(hostBrandFooter),
             constrainedRects,
             bottomGap: rootRect.bottom - tabsRect.bottom,
             pagerExists: Boolean(root.querySelector(".wosai-pp__pager")),
@@ -126,7 +138,9 @@ test("Preset Manager stays inside a manually narrowed node in Classic and Nodes 
             expect(result.nodeBottomGap).toBeGreaterThanOrEqual(0);
             // 宿主卡片底部边框 / 内缩在两种渲染器下略有差异，留 20px 容错。
             expect(result.nodeBottomGap).toBeLessThanOrEqual(20);
-            if (enabled) expect(result.hostBrandFooterDisplay).toBe("none");
+            if (enabled && result.hostBrandFooterPresent) {
+                expect(result.hostBrandFooterDisplay).toBe("none");
+            }
             expect(result.layout?.minHeight).toBe(result.layout?.height);
             expect(result.layout?.maxHeight).toBe(result.layout?.height);
             expect(result.styleHref).toContain(PRESET_CSS_ENTRY);
