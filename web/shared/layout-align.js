@@ -4,6 +4,8 @@
 import { t } from "./i18n.js";
 import { app } from "../../../../scripts/app.js";
 import { compute, resize, shrink, stretch, ALIGN_COMMANDS } from "./align-engine.js";
+import { setAlignPreview, clearAlignPreview, getAlignPreview, syncAlignPreview } from "./align-preview.js";
+import { registerForegroundDraw, unregisterForegroundDraw } from "./hud-kit.js";
 import { flowLayout, boxesFromNodes } from "./flow-layout.js";
 import { createHistory, snapshotGeometry, planRestore } from "./layout-history.js";
 import { groupBoundsForNodes, resizeGroupTitle, decideGroupMode, groupBox, groupFontSize } from "./group-tools.js";
@@ -31,6 +33,15 @@ function bodyH(node) {
 
 function getSelectedBoxes() {
     return getSelectedNodes().map(n => ({ node: n, x: n.pos[0], y: n.pos[1], w: n.size[0], h: getVisualH(n) }));
+}
+
+// 对齐引擎的盒以「主体顶边」为 y、h 含标题条；幽灵框要按可见矩形画，
+// 所以把标题高减回去。Reroute 没有标题条，bodyH 返回 0，天然对得上。
+function _visualBoxes(results) {
+    return results.map((r) => {
+        const th = bodyH(r.node);
+        return { x: r.x, y: r.y - th, w: r.w, h: r.h };
+    });
 }
 
 // 查找无上游连接的节点作为分布锚点（优先选最上游那个，保证分布结果一致）
@@ -168,13 +179,80 @@ export function applyFlow(dir) {
     quickToast(t(dir === 'vertical' ? 'menus.layoutToolkit.flowVerticalDone' : 'menus.layoutToolkit.flowHorizontalDone'));
 }
 
+// ── 悬停预览：只算目标坐标，绝不写节点 ───────────────────────────────────
+//   与 apply* 共用同一份选区、同一个 anchor 规则 ⇒ 悬停看到的坐标就是点击后的坐标。
+//   预览失败（选区不足 / 计算为空）返回 null，由调用方保持静默，不弹 toast。
+function _previewAlign(cmd) {
+    const boxes = getSelectedBoxes();
+    if (boxes.length < 2) return null;
+    const res = compute(boxes, cmd, { anchorIdx: findAnchorIdx(boxes) });
+    return res.length ? { boxes: _visualBoxes(res), cmd } : null;
+}
+
+function _previewFlow(dir) {
+    const nodes = getSelectedNodes();
+    if (nodes.length < 2) return null;
+    const titleH = bodyH(nodes[0]);
+    const out = flowLayout(boxesFromNodes(nodes, app.canvas?.graph), dir, { gap: _spacingGap, titleH });
+    if (!out.length) return null;
+    return {
+        boxes: out.map(o => ({ x: o.x, y: o.y - titleH, w: o.w, h: o.h })),
+        // 自动排列没有共享边，不给基准线；命令只用于表达轴，不参与几何
+        cmd: dir === "vertical" ? "dist_v" : "dist_h",
+    };
+}
+
+function _previewResize(cmd) {
+    const boxes = getSelectedBoxes();
+    if (boxes.length < 2) return null;
+    const res = resize(boxes, cmd, { base: "max" });
+    return res.length ? { boxes: _visualBoxes(res), cmd } : null;
+}
+
+function _previewStretch(cmd) {
+    const boxes = getSelectedBoxes();
+    if (boxes.length < 2) return null;
+    const res = stretch(boxes, cmd);
+    return res.length ? { boxes: _visualBoxes(res), cmd } : null;
+}
+
+function _previewResetSize() {
+    const nodes = getSelectedNodes();
+    if (!nodes.length) return null;
+    return { boxes: _visualBoxes(shrink(_naturalSizeBoxes(nodes))), cmd: "" };
+}
+
+/**
+ * 悬停预览的唯一接线：进入 / 键盘聚焦 → 画；移出 / 取消 / 失焦 / 点击 → 撤。
+ * 点击时先撤再 apply：避免「已经落地了，旧目标的幽灵框还留在画布上」。
+ */
+function _bindPreview(button, produce) {
+    if (typeof produce !== "function") return;
+    const show = () => {
+        const preview = produce();
+        if (preview) setAlignPreview(preview);
+    };
+    button.addEventListener("pointerenter", show);
+    button.addEventListener("focus", show);
+    button.addEventListener("pointerleave", clearAlignPreview);
+    button.addEventListener("pointercancel", clearAlignPreview);
+    button.addEventListener("blur", clearAlignPreview);
+    button.addEventListener("click", clearAlignPreview);
+}
+
+// 前景绘制注册：面板构建时挂上，销毁时成对摘掉，避免扩展卸载后每帧空转
+let _previewDrawRegistered = false;
+function _ensurePreviewDrawer() {
+    if (_previewDrawRegistered) return;
+    registerForegroundDraw(syncAlignPreview);
+    _previewDrawRegistered = true;
+}
+
 // ── 重置尺寸：每个节点回到 computeSize() 的自然宽高（单节点也可用）──────────
 // 语义就是「重置」：不统一、不撑满，各自贴合自身内容。实现走 align-engine 的
 // shrink()，并保留 _wosaiAfterResetSize 钩子（preset-prompt 等模块据此重建内部 DOM）。
-export function applyResetSize() {
-    const nodes = getSelectedNodes();
-    if (!nodes.length) { quickToast(t('menus.layoutToolkit.selectNode')); return; }
-    const boxes = nodes.map(n => {
+function _naturalSizeBoxes(nodes) {
+    return nodes.map(n => {
         let naturalW, naturalH;
         if (typeof n.computeSize === 'function') {
             try {
@@ -187,7 +265,13 @@ export function applyResetSize() {
         }
         return { node: n, x: n.pos[0], y: n.pos[1], w: n.size[0], h: n.size[1], naturalW, naturalH };
     });
-    const out = shrink(boxes);
+}
+
+export function applyResetSize() {
+    const nodes = getSelectedNodes();
+    if (!nodes.length) { quickToast(t('menus.layoutToolkit.selectNode')); return; }
+    // 预览与执行共用同一份自然尺寸盒，避免两处算法各自漂移
+    const out = shrink(_naturalSizeBoxes(nodes));
     const graph = app.canvas?.graph;
     graph?.beforeChange?.();
     _recordGeometry(nodes);
@@ -645,34 +729,36 @@ function _buildQuickAlign() {
         cap.textContent = label;
         button.appendChild(cap);
     };
-    const add = (className, label, action, icon) => {
+    const add = (className, label, action, icon, preview) => {
         const button = document.createElement("button");
         button.type = "button";
         button.className = `wosai-al-tian-btn ${className}`;
         button.setAttribute("aria-label", label);
         button.innerHTML = icon;
         addCap(button, "wosai-al-tian-cap", label);
-        button.onclick = (event) => { event.stopPropagation(); action(); };
+        button.onclick = (event) => { event.stopPropagation(); clearAlignPreview(); action(); };
+        _bindPreview(button, preview);
         grid.appendChild(button);
     };
 
-    add("cell-left", LABELS.left, () => applyAlign("left"), QUICK_LUCIDE_ICONS.left);
+    add("cell-left", LABELS.left, () => applyAlign("left"), QUICK_LUCIDE_ICONS.left, () => _previewAlign("left"));
     const center = document.createElement("div");
     center.className = "wosai-al-center-stack cell-center";
-    const addCenterAction = (label, action, icon) => {
+    const addCenterAction = (label, action, icon, preview) => {
         const button = document.createElement("button");
         button.type = "button";
         button.className = "wosai-al-center-action";
         button.setAttribute("aria-label", label);
         button.innerHTML = icon;
         addCap(button, "wosai-al-center-cap", label);
-        button.onclick = (event) => { event.stopPropagation(); action(); };
+        button.onclick = (event) => { event.stopPropagation(); clearAlignPreview(); action(); };
+        _bindPreview(button, preview);
         center.appendChild(button);
     };
-    addCenterAction(LABELS.top, () => applyAlign("top"), QUICK_LUCIDE_ICONS.top);
-    addCenterAction(LABELS.bottom, () => applyAlign("bottom"), QUICK_LUCIDE_ICONS.bottom);
+    addCenterAction(LABELS.top, () => applyAlign("top"), QUICK_LUCIDE_ICONS.top, () => _previewAlign("top"));
+    addCenterAction(LABELS.bottom, () => applyAlign("bottom"), QUICK_LUCIDE_ICONS.bottom, () => _previewAlign("bottom"));
     grid.appendChild(center);
-    add("cell-right", LABELS.right, () => applyAlign("right"), QUICK_LUCIDE_ICONS.right);
+    add("cell-right", LABELS.right, () => applyAlign("right"), QUICK_LUCIDE_ICONS.right, () => _previewAlign("right"));
     quick.appendChild(grid);
 
     const distributeControls = document.createElement("div");
@@ -681,34 +767,36 @@ function _buildQuickAlign() {
     equalControls.className = "wosai-al-quick-controls";
     const utilityControls = document.createElement("div");
     utilityControls.className = "wosai-al-quick-controls wosai-al-quick-controls--pair";
-    const addControl = (container, cmd, action, withIcon = true, label = LABELS[cmd]) => {
+    const addControl = (container, cmd, action, withIcon = true, label = LABELS[cmd], preview = null) => {
         const button = document.createElement("button");
         button.type = "button";
         button.className = "wosai-al-quick-control";
         button.innerHTML = `${withIcon ? `<span class="wosai-al-ic">${cmdIcon(cmd)}</span>` : ""}<span>${label}</span>`;
-        button.onclick = (event) => { event.stopPropagation(); action(); };
+        button.onclick = (event) => { event.stopPropagation(); clearAlignPreview(); action(); };
+        _bindPreview(button, preview);
         container.appendChild(button);
         return button;
     };
     // 顶部两栏改为「按连线自动排列」：与旧的「水平等距+顶对齐 / 垂直等距+左对齐」
     // 功能一致（都是把选中节点整理成规整行列），自动排列还多按拓扑定序，故取其一。
-    const addFlowControl = (icon, label, action) => {
+    const addFlowControl = (icon, label, action, preview) => {
         const button = document.createElement("button");
         button.type = "button";
         button.className = "wosai-al-quick-control";
         button.innerHTML = `<span class="wosai-al-ic">${icon}</span><span>${label}</span>`;
-        button.onclick = (event) => { event.stopPropagation(); action(); };
+        button.onclick = (event) => { event.stopPropagation(); clearAlignPreview(); action(); };
+        _bindPreview(button, preview);
         distributeControls.appendChild(button);
     };
-    addFlowControl(ICONS.auto, t('menus.layoutToolkit.flowHorizontal'), () => applyFlow('horizontal'));
-    addFlowControl(ICONS.auto_v, t('menus.layoutToolkit.flowVertical'), () => applyFlow('vertical'));
+    addFlowControl(ICONS.auto, t('menus.layoutToolkit.flowHorizontal'), () => applyFlow('horizontal'), () => _previewFlow('horizontal'));
+    addFlowControl(ICONS.auto_v, t('menus.layoutToolkit.flowVertical'), () => applyFlow('vertical'), () => _previewFlow('vertical'));
 
-    addControl(equalControls, "eq_w", () => applyResize("eq_w"), false);
-    addControl(equalControls, "eq_h", () => applyResize("eq_h"), false);
-    addControl(equalControls, "eq_both", () => applyResize("eq_both"), false);
+    addControl(equalControls, "eq_w", () => applyResize("eq_w"), false, LABELS.eq_w, () => _previewResize("eq_w"));
+    addControl(equalControls, "eq_h", () => applyResize("eq_h"), false, LABELS.eq_h, () => _previewResize("eq_h"));
+    addControl(equalControls, "eq_both", () => applyResize("eq_both"), false, LABELS.eq_both, () => _previewResize("eq_both"));
     // 尺寸按钮按「选区内统一（撑满最大）」与「各自贴合内容」两族划分：
     // 后者即重置尺寸——把每个节点放回 computeSize() 的自然宽高。
-    const resetSizeButton = addControl(utilityControls, "resetSize", () => applyResetSize(), true, t('menus.layoutToolkit.resetSize'));
+    const resetSizeButton = addControl(utilityControls, "resetSize", () => applyResetSize(), true, t('menus.layoutToolkit.resetSize'), _previewResetSize);
     resetSizeButton.dataset.wosaiMinSelection = "1";
     // 顺序：分布（两列）最上 → 田字格 → 等宽/等高/等尺寸 → 重置尺寸/更多。
     // 分布是「先拉间距再对齐」的主路径，放到方向键之前；尺寸类属微调，留在其后。
@@ -717,6 +805,7 @@ function _buildQuickAlign() {
 }
 
 export function buildPanel() {
+    _ensurePreviewDrawer();
     const p = document.createElement("div");
     p.id = PANEL_ID;
     p.className = "wosai-al-panel";
@@ -779,6 +868,8 @@ export function buildPanel() {
     };
 
     const updateQuickAvailability = () => {
+        // 选区一落定就撤预览：悬停期间换了选区，幽灵框画的还是上一批节点
+        clearAlignPreview();
         const count = getSelectedNodes().length;
         const enabled = count >= 2;
         quick.classList.toggle("is-disabled", !enabled);
@@ -799,17 +890,18 @@ export function buildPanel() {
     }
     updateQuickAvailability();
 
-    const _pBtn = (icon, label, onclick) => {
+    const _pBtn = (icon, label, onclick, preview) => {
         const b = document.createElement("button");
         b.className = "wosai-al-btn";
         b.innerHTML = `<span class="wosai-al-ic">${icon}</span><span class="wosai-al-lb">${label}</span>`;
-        b.onclick = (e) => { e.stopPropagation(); onclick(e); };
+        b.onclick = (e) => { e.stopPropagation(); clearAlignPreview(); onclick(e); };
+        _bindPreview(b, preview);
         return b;
     };
     const secS = document.createElement("div"); secS.className = "wosai-al-sec wosai-al-sec--stretch"; secS.textContent = t('menus.layoutToolkit.sectionStretch');
     advanced.appendChild(secS);
     const gS = document.createElement("div"); gS.className = "wosai-al-grid g2";
-    ALIGN_COMMANDS.stretch.forEach(c => gS.appendChild(_pBtn(cmdIcon(c), LABELS[c], () => applyStretch(c))));
+    ALIGN_COMMANDS.stretch.forEach(c => gS.appendChild(_pBtn(cmdIcon(c), LABELS[c], () => applyStretch(c), () => _previewStretch(c))));
     advanced.appendChild(gS);
 
     // 尺寸的 min 档已彻底移除（快捷区只留等宽/等高/等尺寸 + 重置尺寸），此处不重复渲染。
@@ -859,9 +951,15 @@ export function openPanel({ anchorSelection = false } = {}) {
 export function closePanel() {
     _panelFollowCleanup?.();
     _panelFollowCleanup = null;
+    // 面板一收，悬停前提就消失了：幽灵框必须跟着走，否则会留在画布上「假装还能点」
+    clearAlignPreview();
     if (_panel) _panel.style.display = "none";
 }
-if (typeof window !== "undefined") window.__wosaiCloseAlignPanel = closePanel;
+if (typeof window !== "undefined") {
+    window.__wosaiCloseAlignPanel = closePanel;
+    // 只读快照：UI 回归规格与现场诊断用它确认「悬停确实画了预览」
+    window.__wosaiAlignPreviewState = getAlignPreview;
+}
 export function togglePanel() { (_panel && _panel.style.display !== "none") ? closePanel() : openPanel(); }
 
 /**
@@ -871,6 +969,10 @@ export function togglePanel() { (_panel && _panel.style.display !== "none") ? cl
  */
 export function disposePanel() {
     closePanel();
+    if (_previewDrawRegistered) {
+        unregisterForegroundDraw(syncAlignPreview);
+        _previewDrawRegistered = false;
+    }
     _panelDragCleanup?.();
     _panelDragCleanup = null;
     if (_selectionSyncHandler) {

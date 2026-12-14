@@ -66,7 +66,7 @@ test("尺寸统一只表达轴：3 个按钮，基准固定为选区最大", () 
 
 test("重置尺寸 = 回到自然尺寸，且单节点可点", () => {
     assert.match(align, /export function applyResetSize\(\)/);
-    assert.match(align, /addControl\(utilityControls, "resetSize", \(\) => applyResetSize\(\), true, t\('menus\.layoutToolkit\.resetSize'\)\)/);
+    assert.match(align, /addControl\(utilityControls, "resetSize", \(\) => applyResetSize\(\), true, t\('menus\.layoutToolkit\.resetSize'\), _previewResetSize\)/);
     // 面板在 <2 个节点时整体禁用，但重置尺寸按节点各自生效，需要单独放行
     assert.match(align, /resetSizeButton\.dataset\.wosaiMinSelection = "1"/);
     assert.match(align, /Number\(button\.dataset\.wosaiMinSelection \|\| 2\)/);
@@ -157,9 +157,11 @@ test("自动排列置顶替换旧复合分布按钮：顶部即横向/纵向排�
 });
 
 test("入口版本号随内容递增", () => {
-    assert.match(ext, /web\/layout-toolkit\.js\?v=16/);
+    // 本轮：对齐面板接入悬停预览（layout-align.js 走布局入口）、幽灵框样式进 layout-toolkit.css、
+    // 新增 --ws-align-preview / --ws-z-align-preview 令牌 ⇒ 三处一起递增。
+    assert.match(ext, /web\/layout-toolkit\.js\?v=17/);
     // 面板布局（删掉尺寸基准开关那一行）改的是 CSS，两处版本必须成对递增
-    assert.match(ext, /web\/styles\/layout-toolkit\.css\?v=29/);
+    assert.match(ext, /web\/styles\/layout-toolkit\.css\?v=30/);
     // 方向键图标尺寸走 --ws-lt-quick-dir-icon-size：令牌文件改动必须同步 dom-widget.js 的预加载版本
-    assert.match(ext, /web\/styles\/wosai-variables\.css\?v=36/);
+    assert.match(ext, /web\/styles\/wosai-variables\.css\?v=37/);
 });
