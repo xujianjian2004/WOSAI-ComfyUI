@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import unittest
+from unittest import mock
 
 from nodes.route_switch import WOSAI_LazyFallback, WOSAI_NumberSwitch
 from nodes.omni_slider import WOSAI_OmniSlider
@@ -25,6 +26,7 @@ except ModuleNotFoundError:
 if torch is not None:
     from nodes.media_tools import (
         WOSAI_FirstLastFrame,
+        WOSAI_ImageCompare,
         WOSAI_PointsEditor,
         _parse_annotation,
         _points_ui_payload,
@@ -160,3 +162,55 @@ class MediaToolTests(unittest.TestCase):
         result = _points_ui_payload({"ui": {"images": saved_images}})
         self.assertNotIn("images", result)
         self.assertEqual(result["wosai_points"], [{"images": saved_images}])
+
+
+@unittest.skipIf(torch is None, "torch not installed in this environment")
+class ImageCompareOutputTests(unittest.TestCase):
+    """images 输出端口：对齐 rgthree Image Comparer 的透传语义。"""
+
+    def setUp(self):
+        # 载荷落盘由 media_preview 单测覆盖，这里只验 compare() 的端口与透传契约。
+        sentinel = {"version": 3, "kind": "image", "a": None, "b": None}
+        patcher = mock.patch(
+            "nodes.media_tools.build_compare_payload", return_value=sentinel
+        )
+        self.build = patcher.start()
+        self.addCleanup(patcher.stop)
+        self.sentinel = sentinel
+
+    @staticmethod
+    def _image(batch=1):
+        return torch.zeros(batch, 4, 4, 3)
+
+    def test_port_declares_single_image_output(self):
+        # 端口名/类型必须与 rgthree 一致，否则 /object_info 出现幽灵端口或连线失效。
+        self.assertEqual(WOSAI_ImageCompare.RETURN_TYPES, ("IMAGE",))
+        self.assertEqual(WOSAI_ImageCompare.RETURN_NAMES, ("images",))
+
+    def test_prefers_a_then_b_and_always_emits_one_result(self):
+        a, b = self._image(2), self._image(3)
+        node = WOSAI_ImageCompare()
+
+        result = node.compare(image_a=a, image_b=b)
+        self.assertIs(result["result"][0], a)
+        self.assertEqual(len(result["result"]), 1)
+
+        result = node.compare(image_a=None, image_b=b)
+        self.assertIs(result["result"][0], b)
+
+        result = node.compare()
+        self.assertIn("result", result)
+        self.assertEqual(result["result"], (None,))
+        self.assertEqual(result["ui"]["wosai_compare"], [self.sentinel])
+
+    def test_non_image_input_is_not_forwarded_as_image(self):
+        # 视频对象与路径字符串是本仓合法输入，但输出端口声明为 IMAGE，
+        # 透传它们会让下游节点按图像张量使用而崩溃。
+        class VideoStub:
+            def save_to(self):
+                return None
+
+        for media in (VideoStub(), "left.png [input]"):
+            result = WOSAI_ImageCompare().compare(image_a=media)
+            self.assertIsNone(result["result"][0])
+            self.assertEqual(result["result"], (None,))

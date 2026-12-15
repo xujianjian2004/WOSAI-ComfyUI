@@ -10,7 +10,7 @@ from typing import Any
 import torch
 
 from wosai_core.config import CATEGORY_PREFIX
-from wosai_core.media_preview import build_compare_payload
+from wosai_core.media_preview import build_compare_payload, image_batch_size
 
 try:
     from nodes import PreviewImage
@@ -184,11 +184,11 @@ class WOSAI_PointsEditor(PreviewImage):
 class WOSAI_ImageCompare(PreviewImage):
     CATEGORY = f"{CATEGORY_PREFIX}Image"
     DESCRIPTION = "Compare two images with an interactive split view"
-    RETURN_TYPES = ()
-    # PreviewImage inherits SaveImage.RETURN_NAMES = ("images",), which would
-    # mismatch the empty RETURN_TYPES and leak a stray output_name to
-    # /object_info. Declare it explicitly to match the zero-output contract.
-    RETURN_NAMES = ()
+    # 与 rgthree-comfy 的 Image Comparer 对齐：公开一个 images(IMAGE) 输出端口，
+    # 把参与对比的图像透传给下游。旧版继承 SaveImage 的 ("images",) 名称却把
+    # RETURN_TYPES 显式设空，导致 /object_info 出现名称/类型不匹配的幽灵端口。
+    RETURN_TYPES = ("IMAGE",)
+    RETURN_NAMES = ("images",)
     FUNCTION = "compare"
     OUTPUT_NODE = True
 
@@ -216,12 +216,19 @@ class WOSAI_ImageCompare(PreviewImage):
         # 载荷构造全部下沉到 wosai_core.media_preview：它负责「能直引上游文件就
         # 不落 temp 副本」「批次最多导出 10 帧」「两侧都未连接时保留上次预览」，
         # 并保留 a/b 的 filename/type/subfolder 字段以兼容既有前端。
+        payload = build_compare_payload(image_a, image_b, prompt, unique_id)
+
+        # images 端口与 rgthree Image Comparer 同构：优先透传 A，其次 B，让下游
+        # 能继续用其中一路图像。本仓额外支持视频与路径输入，而端口声明为 IMAGE，
+        # 故只透传真正的图像张量；视频对象塞进 IMAGE 连线会破坏类型契约。
+        forwarded = image_a if image_a is not None else image_b
+        if image_batch_size(forwarded) <= 0:
+            forwarded = None
+
+        # result 键必须存在：缺失时 /object_info 虽声明了端口，任何连线都会拿到空值。
         return {
-            "ui": {
-                "wosai_compare": [
-                    build_compare_payload(image_a, image_b, prompt, unique_id),
-                ]
-            }
+            "ui": {"wosai_compare": [payload]},
+            "result": (forwarded,),
         }
 
 
