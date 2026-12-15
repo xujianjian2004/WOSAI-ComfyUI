@@ -147,10 +147,22 @@ function forEachLink(graphLinks, callback) {
  * ``(origin_id, origin_slot)``，之后按 origin_id 匹配该节点的全部输出——
  * reroute 之类的直通节点会被自动穿过（它们本就没有缓存可供命中）。
  * 返回按层序排列的节点 id 字符串列表，调用方从中取第一个带媒体缓存的节点。
+ *
+ * `blockedIds` 用于排除「拥有这些 id 的节点及其下游」：对比节点新增 images(IMAGE)
+ * 输出后，从输入 origin 出发的 BFS 会穿过对比节点抵达它自己接的 SaveImage。
+ * 那份缓存只是 A 的透传结果，却被当成 B 的「同源兄弟」，连接变动时两侧预览会
+ * 一起被替换成同一个保存文件。调用方传本节点 id 即可堵住这条回流。
  */
-export function collectDownstreamTargets(graphLinks, originId, originSlot, maxDepth = 4) {
+export function collectDownstreamTargets(
+    graphLinks,
+    originId,
+    originSlot,
+    maxDepth = 4,
+    blockedIds = [],
+) {
     const originKey = nodeSlotKey(originId, originSlot);
     if (!originKey) return [];
+    const blocked = new Set(blockedIds.map((id) => String(id)));
     const visited = new Set();
     const order = [];
     let matchKeys = [originKey];
@@ -162,7 +174,7 @@ export function collectDownstreamTargets(graphLinks, originId, originSlot, maxDe
                 : String(link?.origin_id ?? "");
             if (linkKey === "" || !matchKeys.includes(linkKey)) return;
             const targetKey = String(link?.target_id ?? "");
-            if (targetKey === "" || visited.has(targetKey)) return;
+            if (targetKey === "" || visited.has(targetKey) || blocked.has(targetKey)) return;
             visited.add(targetKey);
             order.push(targetKey);
             nextKeys.add(targetKey);

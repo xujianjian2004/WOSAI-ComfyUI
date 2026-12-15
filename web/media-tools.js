@@ -837,7 +837,12 @@ function createImageCompare(node) {
         const origin = inputOriginOf(name);
         if (!origin || origin.id === "") return null;
         const links = node.graph?.links;
-        for (const targetId of collectDownstreamTargets(links, origin.id, origin.slot)) {
+        // 本节点不是「同源兄弟」：它新增的 images(IMAGE) 输出接到 SaveImage 后，
+        // 不过滤就会从输入 origin 穿过本节点借到 SaveImage 的缓存——那份图只是
+        // A 的透传，却会同时落到 A/B 两侧，表现为接上线画面立刻「破图」。
+        for (const targetId of collectDownstreamTargets(
+            links, origin.id, origin.slot, 4, [node.id],
+        )) {
             const media = mediaFromOutputCache(targetId);
             if (media) return media;
         }
@@ -1170,10 +1175,15 @@ function patchNodeType(nodeType, nodeData) {
         }
         return result;
     };
-    // 连线变动是「自动加载」的主入口：上游本来就有图时，接上线即出图，无需执行
-    const connectionsChanged = function () {
+    // 连线变动是「自动加载」的主入口：上游本来就有图时，接上线即出图，无需执行。
+    // 只认输入侧：images(IMAGE) 输出接 SaveImage / 从输出端口拔线都与「预览该读哪
+    // 一路上游」无关，跟着刷新只会把刚执行好的 A/B 载荷换成下游缓存里的透传图。
+    const connectionsChanged = function (type) {
         const result = originalConnectionsChange?.apply(this, arguments);
-        if (nodeData.name === COMPARE_TYPE) this.__wosaiCompareRefreshUpstream?.();
+        const inputType = globalThis.LiteGraph?.INPUT ?? 1;
+        if (nodeData.name === COMPARE_TYPE && type === inputType) {
+            this.__wosaiCompareRefreshUpstream?.();
+        }
         return result;
     };
     const executed = function (message) {

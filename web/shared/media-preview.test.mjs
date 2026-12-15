@@ -185,6 +185,20 @@ test("collectDownstreamTargets walks the same-source downstream in BFS order", (
     assert.deepEqual(collectDownstreamTargets(links, 7, 1), ["11"]);
 });
 
+test("collectDownstreamTargets stops at blocked nodes and their downstream", () => {
+    // 对比节点 8 接了 images → SaveImage 9；从输入 origin 7 出发的 BFS 第一跳就会
+    // 经过 8。8 是「本节点」而非同源兄弟，9 的缓存只是 A 的透传，不能借给 B。
+    const links = linkMap([
+        ["l1", 7, 0, 8],
+        ["l2", 8, 0, 9],
+        ["l3", 7, 0, 10],
+    ]);
+    assert.deepEqual(collectDownstreamTargets(links, 7, 0), ["8", "10", "9"]);
+    assert.deepEqual(collectDownstreamTargets(links, 7, 0, 4, [8]), ["10"]);
+    // 字符串 id 与数字 id 等价（LiteGraph 各版本两种形态都有）
+    assert.deepEqual(collectDownstreamTargets(links, 7, 0, 4, ["8"]), ["10"]);
+});
+
 test("collectDownstreamTargets dedupes across paths and caps the depth", () => {
     // 菱形 + 长链：7:0 → 8 / 9，8 → 10，9 → 10（去重），10 → 13 → 14
     const links = linkMap([

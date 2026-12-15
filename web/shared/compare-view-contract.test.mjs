@@ -513,6 +513,11 @@ test("自动加载挂在「连线变动」与「图配置完成」两个钩子�
     // 两个钩子都要转调同一个入口，避免两处各自实现一套解析
     const hooks = JS.match(/__wosaiCompareRefreshUpstream\?\.\(\)/g) ?? [];
     assert.equal(hooks.length, 2, "两个钩子都应转调 __wosaiCompareRefreshUpstream");
+    // images(IMAGE) 输出接 / 拔 SaveImage 不该重解析输入预览：
+    // 下游缓存只是 A 的透传，曾用名 A/B 两侧素材导致「破图」
+    const connections = JS.match(/const connectionsChanged = function \(type\) \{[\s\S]*?\n {4}\};/)[0];
+    assert.match(connections, /type === inputType/);
+    assert.match(connections, /globalThis\.LiteGraph\?\.INPUT \?\? 1/);
 });
 
 test("上游解析在节点销毁时摘得干净", () => {
@@ -543,7 +548,7 @@ test("张量上游的预览走三层回退，且顺序不可乱", () => {
     assert.match(JS, /const siblingMedia = \(name\) => \{/);
     assert.match(
         JS,
-        /for \(const targetId of collectDownstreamTargets\(links, origin\.id, origin\.slot\)\)/,
+        /for \(const targetId of collectDownstreamTargets\([\s\S]*?links, origin\.id, origin\.slot, 4, \[node\.id\],[\s\S]*?\)\)/,
     );
     // 第三层：本节点自己的 ui.wosai_compare 载荷（undo/任务恢复时 onExecuted 不重放）
     assert.match(JS, /const ownComparePayload = \(\) => \{/);
