@@ -157,11 +157,10 @@ test("自动排列置顶替换旧复合分布按钮：顶部即横向/纵向排�
 });
 
 test("入口版本号随内容递增", () => {
-    // 本轮：对齐面板接入悬停预览（layout-align.js 走布局入口）、幽灵框样式进 layout-toolkit.css、
-    // 新增 --ws-align-preview / --ws-z-align-preview 令牌 ⇒ 三处一起递增。
+    // 本轮：悬停预览的幽灵框与基准线由虚线改为实线，CSS 内容净变化 ⇒ 两处 CSS 版本递增。
     assert.match(ext, /web\/layout-toolkit\.js\?v=17/);
-    // 面板布局（删掉尺寸基准开关那一行）改的是 CSS，两处版本必须成对递增
-    assert.match(ext, /web\/styles\/layout-toolkit\.css\?v=30/);
-    // 方向键图标尺寸走 --ws-lt-quick-dir-icon-size：令牌文件改动必须同步 dom-widget.js 的预加载版本
-    assert.match(ext, /web\/styles\/wosai-variables\.css\?v=37/);
+    // 预览线型改的是 CSS，入口版本必须随之递增
+    assert.match(ext, /web\/styles\/layout-toolkit\.css\?v=31/);
+    // 令牌文件注释随线型同步，必须同步 dom-widget.js 的预加载版本
+    assert.match(ext, /web\/styles\/wosai-variables\.css\?v=38/);
 });

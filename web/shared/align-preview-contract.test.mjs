@@ -3,7 +3,7 @@ import fs from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-// 契约：对齐面板的「悬停预览」是一条完整链路 —— 进入按钮画蓝色虚线、点击应用、
+// 契约：对齐面板的「悬停预览」是一条完整链路 —— 进入按钮画蓝色实线、点击应用、
 //   移出/关面板立刻撤掉；且预览只算坐标，绝不写节点（写入必须留给 apply*，才可撤销）。
 //   另有一条双前端约束：预览必须是 DOM 覆盖层，不能画在 canvas 前景 ——
 //   Nodes 2.0 的节点是 DOM 卡片，canvas 在它下面，画在 canvas 上的幽灵框会被整块遮住。
@@ -89,13 +89,13 @@ test("预览用 DOM 覆盖层，不画 canvas 前景（Nodes 2.0 会遮住）", 
     assert.match(host, /z-index: var\(--ws-z-align-preview\);/);
 });
 
-test("悬停预览的虚线、颜色、圆角全部由令牌与样式表提供", () => {
+test("悬停预览的实线、颜色、圆角全部由令牌与样式表提供", () => {
     const ghost = panelCss.match(/\.wosai-align-ghost \{[^}]*\}/)?.[0] ?? "";
-    assert.match(ghost, /border: var\(--ws-align-preview-border-width\) dashed var\(--ws-align-preview\);/);
+    assert.match(ghost, /border: var\(--ws-align-preview-border-width\) solid var\(--ws-align-preview\);/);
     assert.match(ghost, /border-radius: var\(--ws-align-preview-radius\);/);
-    assert.match(panelCss, /\.wosai-align-guide\.is-x \{\s*border-left: var\(--ws-align-preview-guide-width\) dashed var\(--ws-align-preview\);/);
-    assert.match(panelCss, /\.wosai-align-guide\.is-y \{\s*border-top: var\(--ws-align-preview-guide-width\) dashed var\(--ws-align-preview\);/);
-    // 几何令牌必须真的定义，别让 var() 落空后虚线变成 0 宽
+    assert.match(panelCss, /\.wosai-align-guide\.is-x \{\s*border-left: var\(--ws-align-preview-guide-width\) solid var\(--ws-align-preview\);/);
+    assert.match(panelCss, /\.wosai-align-guide\.is-y \{\s*border-top: var\(--ws-align-preview-guide-width\) solid var\(--ws-align-preview\);/);
+    // 几何令牌必须真的定义，别让 var() 落空后实线变成 0 宽
     assert.match(vars, /--ws-align-preview-border-width:\s*2px;/);
     assert.match(vars, /--ws-align-preview-guide-width:\s*1px;/);
     assert.match(vars, /--ws-align-preview-radius:\s*6px;/);

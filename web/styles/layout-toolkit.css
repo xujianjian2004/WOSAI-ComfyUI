@@ -403,10 +403,10 @@
   overflow: hidden;
 }
 
-/* ══ 对齐悬停预览（蓝色虚线幽灵框）══════════════════════════════════════════
+/* ══ 对齐悬停预览（蓝色实线幽灵框）══════════════════════════════════════════
    挂在 body 上的视口覆盖层，指针穿透、层级低于菜单与面板。
    位置 / 尺寸由 align-preview.js 每帧按画布变换写入 inline style，
-   这里只管外观：颜色取 --ws-align-preview，虚线节奏与圆角都在此定义。 */
+   这里只管外观：颜色取 --ws-align-preview，线宽与圆角都在此定义。 */
 .wosai-align-preview {
   position: fixed;
   inset: 0;
@@ -421,12 +421,12 @@
   top: 0;
   left: 0;
   box-sizing: border-box;
-  border: var(--ws-align-preview-border-width) dashed var(--ws-align-preview);
+  border: var(--ws-align-preview-border-width) solid var(--ws-align-preview);
   border-radius: var(--ws-align-preview-radius);
   will-change: transform;
 }
 
-/* 基准线：贯穿选框的细虚线，说明「往哪贴」。x = 竖线，y = 横线 */
+/* 基准线：贯穿选框的细实线，说明「往哪贴」。x = 竖线，y = 横线 */
 .wosai-align-guide {
   position: absolute;
   top: 0;
@@ -436,9 +436,9 @@
 }
 
 .wosai-align-guide.is-x {
-  border-left: var(--ws-align-preview-guide-width) dashed var(--ws-align-preview);
+  border-left: var(--ws-align-preview-guide-width) solid var(--ws-align-preview);
 }
 
 .wosai-align-guide.is-y {
-  border-top: var(--ws-align-preview-guide-width) dashed var(--ws-align-preview);
+  border-top: var(--ws-align-preview-guide-width) solid var(--ws-align-preview);
 }
