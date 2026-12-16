@@ -4,7 +4,6 @@ import test from "node:test";
 import {
     clearAlignPreview,
     getAlignPreview,
-    previewGuides,
     projectBoxes,
     resolveProjection,
     setAlignPreview,
@@ -15,55 +14,6 @@ const BOXES = [
     { x: 100, y: 120, w: 80, h: 60 },
     { x: 300, y: 260, w: 120, h: 90 },
 ];
-
-test("左/右/顶/底对齐各画一条贯穿选框的基准线", () => {
-    const left = previewGuides("left", BOXES);
-    assert.equal(left.length, 1);
-    assert.equal(left[0].axis, "x");
-    assert.equal(left[0].value, 100);
-    // 必须比选框本身长：只和边框等长会被幽灵框盖住，看不出「这是基准」
-    assert.ok(left[0].from < 120);
-    assert.ok(left[0].to > 350);
-
-    const right = previewGuides("right", BOXES);
-    assert.equal(right[0].axis, "x");
-    assert.equal(right[0].value, 420);
-
-    const top = previewGuides("top", BOXES);
-    assert.equal(top[0].axis, "y");
-    assert.equal(top[0].value, 120);
-    assert.ok(top[0].from < 100 && top[0].to > 420);
-
-    const bottom = previewGuides("bottom", BOXES);
-    assert.equal(bottom[0].axis, "y");
-    assert.equal(bottom[0].value, 350);
-});
-
-test("居中类按选框中线取基准，复合命令只认对齐轴", () => {
-    const hCenter = previewGuides("h_center", BOXES);
-    assert.equal(hCenter[0].value, (100 + 420) / 2);
-
-    const vCenter = previewGuides("v_center", BOXES);
-    assert.equal(vCenter[0].value, (120 + 350) / 2);
-
-    // dist_h+top → 分布轴没有共享边，但对齐轴（顶）仍需基准线
-    const composite = previewGuides("dist_h+top", BOXES);
-    assert.equal(composite.length, 1);
-    assert.equal(composite[0].axis, "y");
-    assert.equal(composite[0].value, 120);
-
-    // 纯分布 / 等尺寸没有共享边，不该凭空画线
-    assert.deepEqual(previewGuides("dist_h", BOXES), []);
-    assert.deepEqual(previewGuides("eq_both", BOXES), []);
-    assert.deepEqual(previewGuides("v_center", BOXES.slice(0, 1)), []);
-});
-
-test("拉伸沿用同一条边作为基准", () => {
-    assert.equal(previewGuides("stretch_left", BOXES)[0].value, 100);
-    assert.equal(previewGuides("stretch_right", BOXES)[0].value, 420);
-    assert.equal(previewGuides("stretch_top", BOXES)[0].value, 120);
-    assert.equal(previewGuides("stretch_bottom", BOXES)[0].value, 350);
-});
 
 test("图坐标 → 视口投影：offset 是图单位，scale 同时作用于盒与原点", () => {
     const canvas = {
@@ -105,6 +55,7 @@ test("非法盒被过滤；全非法或空输入等价于清除", () => {
     clearAlignPreview();
     const input = [{ x: 10, y: 20, w: 30, h: 40 }, { x: Number.NaN, y: 0, w: 10, h: 10 }, null];
     const preview = setAlignPreview({ boxes: input, cmd: "left" });
+    assert.equal(preview.guides, undefined, "预览不应再带基准线数据");
     assert.equal(preview.boxes.length, 1);
     assert.deepEqual(preview.boxes[0], { x: 10, y: 20, w: 30, h: 40 });
     assert.equal(getAlignPreview(), preview);

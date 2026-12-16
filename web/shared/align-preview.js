@@ -1,7 +1,7 @@
 // ══ WOSAI 对齐悬停预览 —— 蓝色实线幽灵框 ══════════════════════════════════
 // 交互契约：指针移入对齐按钮 → 先把「点下去会变成什么」画在画布上；
 //   移出 / 点击 / 关闭面板 / 选区落定 → 立刻撤掉。
-// 边界：只算坐标、只画预览线，绝不改模型。真正的写入仍由 layout-align 的
+// 边界：只算坐标、只画幽灵框，绝不改模型。真正的写入仍由 layout-align 的
 //   apply* 负责（那里有 undo 快照与 beforeChange/afterChange），预览不许绕过。
 //
 // 为什么用 DOM 覆盖层而不是画在 canvas 前景：
@@ -17,12 +17,9 @@
 //   一个说明「正在吸」，一个说明「将要变成」。颜色与线型样式全部留在 CSS 里，
 //   这样悬停预览也能跟随面板级 data-theme，不需要在 JS 里解析计算样式。
 
-const GUIDE_OVERHANG = 16;
-
 let _preview = null;
 let _host = null;
 let _ghostEls = [];
-let _guideEls = [];
 
 function _finiteBox(box) {
     return !!box
@@ -42,42 +39,6 @@ function _requestRedraw() {
     const canvas = globalThis.app?.canvas;
     if (!canvas) return;
     canvas.setDirty?.(true, true);
-}
-
-/**
- * 对齐基准线：对齐命令拉的是同一条边 / 中线，画一条贯穿选框的细实线，
- * 才能一眼看出「往哪贴」。尺寸类命令没有共享边，不需要基准线。
- * @returns {Array<{axis:"x"|"y", value:number, from:number, to:number}>}
- *   axis="x" 表示「x 固定的竖线」，axis="y" 表示「y 固定的横线」。
- */
-export function previewGuides(cmd, boxes) {
-    if (!cmd || !Array.isArray(boxes) || boxes.length < 2) return [];
-    const key = cmd.includes("+") ? cmd.split("+")[1] : cmd;
-    const edge = {
-        left: "minX",
-        right: "maxX",
-        h_center: "centerX",
-        top: "minY",
-        bottom: "maxY",
-        v_center: "centerY",
-        stretch_left: "minX",
-        stretch_right: "maxX",
-        stretch_top: "minY",
-        stretch_bottom: "maxY",
-    }[key];
-    if (!edge) return [];
-
-    const minX = Math.min(...boxes.map(b => b.x));
-    const maxX = Math.max(...boxes.map(b => b.x + b.w));
-    const minY = Math.min(...boxes.map(b => b.y));
-    const maxY = Math.max(...boxes.map(b => b.y + b.h));
-
-    if (edge === "minX" || edge === "maxX" || edge === "centerX") {
-        const value = edge === "minX" ? minX : edge === "maxX" ? maxX : (minX + maxX) / 2;
-        return [{ axis: "x", value, from: minY - GUIDE_OVERHANG, to: maxY + GUIDE_OVERHANG }];
-    }
-    const value = edge === "minY" ? minY : edge === "maxY" ? maxY : (minY + maxY) / 2;
-    return [{ axis: "y", value, from: minX - GUIDE_OVERHANG, to: maxX + GUIDE_OVERHANG }];
 }
 
 /**
@@ -133,12 +94,6 @@ function _buildElements() {
         host.appendChild(el);
         return el;
     });
-    _guideEls = _preview.guides.map((guide) => {
-        const el = document.createElement("div");
-        el.className = `wosai-align-guide is-${guide.axis}`;
-        host.appendChild(el);
-        return el;
-    });
 }
 
 function _applyStyle(el, left, top, width, height) {
@@ -164,24 +119,11 @@ export function syncAlignPreview(ctxOrCanvas, maybeCanvas) {
         const el = _ghostEls[index];
         if (el) _applyStyle(el, rect.left, rect.top, rect.width, rect.height);
     });
-    _preview.guides.forEach((guide, index) => {
-        const el = _guideEls[index];
-        if (!el) return;
-        if (guide.axis === "x") {
-            const left = projection.originX + guide.value * projection.scale;
-            const top = projection.originY + guide.from * projection.scale;
-            _applyStyle(el, left, top, 1, (guide.to - guide.from) * projection.scale);
-        } else {
-            const left = projection.originX + guide.from * projection.scale;
-            const top = projection.originY + guide.value * projection.scale;
-            _applyStyle(el, left, top, (guide.to - guide.from) * projection.scale, 1);
-        }
-    });
 }
 
 /**
  * 显示预览。非法的盒直接丢掉；一个都不剩就等价于清除。
- * @param {{boxes:Array, cmd?:string}} next
+ * @param {{boxes:Array}} next
  */
 export function setAlignPreview(next) {
     const boxes = Array.isArray(next?.boxes) ? next.boxes.filter(_finiteBox) : [];
@@ -189,9 +131,9 @@ export function setAlignPreview(next) {
         clearAlignPreview();
         return null;
     }
+    // 只画幽灵框：贯穿选框的基准线已移除，避免与拖拽时的智能吸附参考线重复
     _preview = {
         boxes: boxes.map(b => ({ x: b.x, y: b.y, w: b.w, h: b.h })),
-        guides: previewGuides(next.cmd, boxes),
     };
     _buildElements();
     syncAlignPreview();
@@ -204,7 +146,6 @@ export function clearAlignPreview() {
     if (!_preview) return false;
     _preview = null;
     _ghostEls = [];
-    _guideEls = [];
     _host?.remove();
     _host = null;
     _requestRedraw();

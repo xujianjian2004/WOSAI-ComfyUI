@@ -78,7 +78,9 @@ test("预览用 DOM 覆盖层，不画 canvas 前景（Nodes 2.0 会遮住）", 
     assert.match(preview, /document\.createElement\("div"\)/);
     assert.match(preview, /className = "wosai-align-preview"/);
     assert.match(preview, /className = "wosai-align-ghost"/);
-    assert.match(preview, /className = `wosai-align-guide is-\$\{guide\.axis\}`/);
+    // 基准线已移除：预览只画幽灵框，别和拖拽吸附参考线重复
+    assert.doesNotMatch(preview, /wosai-align-guide/);
+    assert.doesNotMatch(preview, /previewGuides/);
     // 不得出现 canvas 画线调用：画在 canvas 上会被 DOM 节点卡片遮住
     assert.doesNotMatch(preview, /ctx\.stroke\(/);
     assert.doesNotMatch(preview, /setLineDash/);
@@ -89,15 +91,15 @@ test("预览用 DOM 覆盖层，不画 canvas 前景（Nodes 2.0 会遮住）", 
     assert.match(host, /z-index: var\(--ws-z-align-preview\);/);
 });
 
-test("悬停预览的实线、颜色、圆角全部由令牌与样式表提供", () => {
+test("幽灵框的实线、颜色、圆角全部由令牌与样式表提供", () => {
     const ghost = panelCss.match(/\.wosai-align-ghost \{[^}]*\}/)?.[0] ?? "";
     assert.match(ghost, /border: var\(--ws-align-preview-border-width\) solid var\(--ws-align-preview\);/);
     assert.match(ghost, /border-radius: var\(--ws-align-preview-radius\);/);
-    assert.match(panelCss, /\.wosai-align-guide\.is-x \{\s*border-left: var\(--ws-align-preview-guide-width\) solid var\(--ws-align-preview\);/);
-    assert.match(panelCss, /\.wosai-align-guide\.is-y \{\s*border-top: var\(--ws-align-preview-guide-width\) solid var\(--ws-align-preview\);/);
+    // 基准线的样式与令牌必须一起删干净，不能留孤儿令牌
+    assert.doesNotMatch(panelCss, /\.wosai-align-guide/);
+    assert.doesNotMatch(vars, /--ws-align-preview-guide-width/);
     // 几何令牌必须真的定义，别让 var() 落空后实线变成 0 宽
     assert.match(vars, /--ws-align-preview-border-width:\s*2px;/);
-    assert.match(vars, /--ws-align-preview-guide-width:\s*1px;/);
     assert.match(vars, /--ws-align-preview-radius:\s*6px;/);
     // JS 里不许写死颜色（lint 有硬编码检查，这里再兜一层语义）
     assert.doesNotMatch(preview, /#[0-9a-f]{3,8}\b/i, "预览逻辑不得硬编码颜色");

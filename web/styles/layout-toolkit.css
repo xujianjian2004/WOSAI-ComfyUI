@@ -425,20 +425,3 @@
   border-radius: var(--ws-align-preview-radius);
   will-change: transform;
 }
-
-/* 基准线：贯穿选框的细实线，说明「往哪贴」。x = 竖线，y = 横线 */
-.wosai-align-guide {
-  position: absolute;
-  top: 0;
-  left: 0;
-  opacity: 0.55;
-  will-change: transform;
-}
-
-.wosai-align-guide.is-x {
-  border-left: var(--ws-align-preview-guide-width) solid var(--ws-align-preview);
-}
-
-.wosai-align-guide.is-y {
-  border-top: var(--ws-align-preview-guide-width) solid var(--ws-align-preview);
-}

@@ -157,10 +157,10 @@ test("自动排列置顶替换旧复合分布按钮：顶部即横向/纵向排�
 });
 
 test("入口版本号随内容递增", () => {
-    // 本轮：悬停预览的幽灵框与基准线由虚线改为实线，CSS 内容净变化 ⇒ 两处 CSS 版本递增。
+    // 本轮：悬停预览移除基准线，CSS 内容净变化 ⇒ 两处 CSS 版本递增。
     assert.match(ext, /web\/layout-toolkit\.js\?v=17/);
-    // 预览线型改的是 CSS，入口版本必须随之递增
-    assert.match(ext, /web\/styles\/layout-toolkit\.css\?v=31/);
-    // 令牌文件注释随线型同步，必须同步 dom-widget.js 的预加载版本
-    assert.match(ext, /web\/styles\/wosai-variables\.css\?v=38/);
+    // 预览样式与基准线规则删减，入口版本必须随之递增
+    assert.match(ext, /web\/styles\/layout-toolkit\.css\?v=32/);
+    // 令牌文件删掉 guide-width，必须同步 dom-widget.js 的预加载版本
+    assert.match(ext, /web\/styles\/wosai-variables\.css\?v=39/);
 });
