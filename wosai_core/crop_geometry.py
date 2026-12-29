@@ -21,11 +21,14 @@ def _number(value: Any, default: float = 0.0) -> float:
 def parse_crop_params(raw: Any, source_w: int, source_h: int) -> dict[str, int] | None:
     """Validate crop parameters; coordinates may be negative for expansion."""
     if isinstance(raw, str):
+        text = raw.strip()
+        if not text:
+            return None
         try:
-            raw = json.loads(raw or "{}")
+            raw = json.loads(text)
         except ValueError:
             return None
-    if not isinstance(raw, dict):
+    if not isinstance(raw, dict) or not raw:
         return None
     x = int(round(_number(raw.get("x"))))
     y = int(round(_number(raw.get("y"))))
@@ -79,8 +82,18 @@ def crop_placement(params: dict[str, int]) -> dict[str, int]:
     }
 
 
-def parse_bboxes(raw: Any, limit: int = 128) -> list[dict[str, float]]:
-    """Parse normalized boxes from PointsEditor JSON or a plain box list."""
+def parse_bboxes(
+    raw: Any,
+    width: int | None = None,
+    height: int | None = None,
+    limit: int = 128,
+) -> list[dict[str, float]]:
+    """Parse boxes from normalized dicts or PointsEditor's pixel quad output.
+
+    ``WOSAI_PointsEditor`` emits ``[[x1, y1, x2, y2], ...]`` in source pixels, while
+    annotation payloads use normalized ``{"x", "y", "w", "h"}`` dicts. Pixel quads
+    are converted with the supplied image dimensions; dict boxes pass through.
+    """
     if isinstance(raw, str):
         try:
             raw = json.loads(raw or "[]")
@@ -92,12 +105,26 @@ def parse_bboxes(raw: Any, limit: int = 128) -> list[dict[str, float]]:
         return []
     boxes: list[dict[str, float]] = []
     for item in raw[:limit]:
-        if not isinstance(item, dict):
+        if isinstance(item, dict):
+            x = max(0.0, min(1.0, _number(item.get("x"))))
+            y = max(0.0, min(1.0, _number(item.get("y"))))
+            w = max(0.0, min(1.0 - x, _number(item.get("w"))))
+            h = max(0.0, min(1.0 - y, _number(item.get("h"))))
+        elif isinstance(item, (list, tuple)) and len(item) >= 4:
+            if not width or not height or width <= 0 or height <= 0:
+                continue
+            x1 = _number(item[0])
+            y1 = _number(item[1])
+            x2 = _number(item[2])
+            y2 = _number(item[3])
+            left, right = min(x1, x2), max(x1, x2)
+            top, bottom = min(y1, y2), max(y1, y2)
+            x = max(0.0, min(1.0, left / float(width)))
+            y = max(0.0, min(1.0, top / float(height)))
+            w = max(0.0, min(1.0 - x, (right - left) / float(width)))
+            h = max(0.0, min(1.0 - y, (bottom - top) / float(height)))
+        else:
             continue
-        x = max(0.0, min(1.0, _number(item.get("x"))))
-        y = max(0.0, min(1.0, _number(item.get("y"))))
-        w = max(0.0, min(1.0 - x, _number(item.get("w"))))
-        h = max(0.0, min(1.0 - y, _number(item.get("h"))))
         if w > 0 and h > 0:
             boxes.append({"x": x, "y": y, "w": w, "h": h})
     return boxes

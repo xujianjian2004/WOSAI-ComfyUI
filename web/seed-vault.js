@@ -16,10 +16,34 @@ function findWidget(node, name) {
     return node?.widgets?.find((widget) => widget.name === name);
 }
 
+/**
+ * ComfyUI auto-attaches a `control_after_generate` widget to INT inputs named
+ * `seed` (frontends that ignore the spec flag still do). Its afterQueued hook
+ * rewrites the seed after every run, replacing the value SeedVault writes back
+ * from `executed` (increment/decrement) or overwriting the random draw. Drop the
+ * widget and the linked reference so only the node's own `mode` drives stepping.
+ */
+function removeHostSeedControl(node) {
+    const widgets = node?.widgets;
+    if (!Array.isArray(widgets)) return;
+    for (let index = widgets.length - 1; index >= 0; index -= 1) {
+        const name = String(widgets[index]?.name || "");
+        // Prefixed variants (control_prefix) still end with the same suffix.
+        if (name.endsWith("control_after_generate")) {
+            widgets.splice(index, 1);
+        }
+    }
+    const seedWidget = findWidget(node, "seed");
+    if (seedWidget?.linkedWidgets?.length) {
+        seedWidget.linkedWidgets = undefined;
+    }
+}
+
 function setupSeedWidget(node) {
     ensureWosaiStyles([
         ["wosai-p3-css", new URL("./styles/p3-tools.css?v=1", import.meta.url).href],
     ]);
+    removeHostSeedControl(node);
     const seedWidget = findWidget(node, "seed");
     const minWidget = findWidget(node, "min");
     const maxWidget = findWidget(node, "max");
@@ -98,6 +122,7 @@ function setupSeedWidget(node) {
             );
             render();
         },
+        render,
     };
     node._wosaiSeed.syncFromWidget();
 }
@@ -106,13 +131,23 @@ api.addEventListener("executed", (event) => {
     const message = event?.detail ?? event;
     const node = app.graph?._nodes_by_id?.[message?.node];
     if (!node || node.type !== NODE_TYPE) return;
-    const seed = message?.output?.seed ?? message?.output?.display_seed;
-    if (seed == null) return;
+    const payload = message?.output?.wosai_seed_vault?.[0] || message?.output;
+    const seed = payload?.seed ?? payload?.display_seed;
+    if (seed == null || !Number.isFinite(Number(seed))) return;
+    const modeWidget = findWidget(node, "mode");
+    const seedWidget = findWidget(node, "seed");
+    if (modeWidget && modeWidget.value !== "manual" && seedWidget) {
+        // Write the effective seed back so increment/decrement advance on the next run.
+        seedWidget.value = Number(seed);
+    }
     node.properties = node.properties || {};
     node.properties.wosai_seed_history = pushSeedHistory(
         node.properties.wosai_seed_history || [],
-        seed,
+        Number(seed),
     );
+    // Re-render only: syncFromWidget would re-push the (possibly stale) widget
+    // value on top of the executed seed, polluting history in manual mode.
+    node._wosaiSeed?.render?.();
 });
 
 app.registerExtension({

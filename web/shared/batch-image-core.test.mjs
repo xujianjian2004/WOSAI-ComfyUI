@@ -17,6 +17,19 @@ test("normalizeMetas rejects traversal, absolute paths, and unknown types", () =
     ]);
 });
 
+test("normalizeMetas keeps unicode names while still blocking unsafe paths", () => {
+    const result = normalizeMetas([
+        { filename: "我的 图片.png", type: "temp" },
+        { filename: "图 1.jpg", subfolder: "参考 图", type: "input" },
+        { filename: "a/b.png", type: "input" },
+        { filename: "a..png", type: "input" },
+    ]);
+    assert.deepEqual(result, [
+        { filename: "我的 图片.png", subfolder: "", type: "temp" },
+        { filename: "图 1.jpg", subfolder: "参考 图", type: "input" },
+    ]);
+});
+
 test("serializeMetas round-trips a normalized list", () => {
     const metas = [{ filename: "x.png", subfolder: "", type: "temp" }];
     assert.deepEqual(normalizeMetas(serializeMetas(metas)), metas);

@@ -8,7 +8,7 @@ from typing import Any
 
 MAX_METAS = 256
 ALLOWED_TYPES = frozenset({"input", "temp", "output"})
-_SAFE_NAME = re.compile(r"^[A-Za-z0-9._\- ]+$")
+_INVALID_NAME = re.compile(r"[\\/\x00-\x1f\x7f]")
 _HEX = re.compile(r"^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 
 
@@ -29,18 +29,25 @@ def normalize_metas(raw: Any) -> list[dict[str, str]]:
         filename = str(item.get("filename") or item.get("name") or "").strip()
         subfolder = str(item.get("subfolder") or "").strip().replace("\\", "/")
         file_type = str(item.get("type") or "input").strip().lower()
-        if not filename or not _SAFE_NAME.match(filename):
-            continue
-        if ".." in filename or filename.startswith("."):
+        if not _valid_component(filename):
             continue
         if file_type not in ALLOWED_TYPES:
             continue
         if subfolder:
             parts = subfolder.split("/")
-            if any(not part or part in {".", ".."} or not _SAFE_NAME.match(part) for part in parts):
+            if any(not _valid_component(part) for part in parts):
                 continue
         result.append({"filename": filename, "subfolder": subfolder, "type": file_type})
     return result
+
+
+def _valid_component(value: str) -> bool:
+    """Accept Unicode file/folder names while rejecting traversal and control chars."""
+    if not value or value in {".", ".."} or value.startswith("."):
+        return False
+    if ".." in value:
+        return False
+    return _INVALID_NAME.search(value) is None
 
 
 def parse_pad_color(raw: Any, default: tuple[float, float, float] = (0.0, 0.0, 0.0)) -> tuple[float, float, float]:

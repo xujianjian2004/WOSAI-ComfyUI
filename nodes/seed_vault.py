@@ -25,7 +25,13 @@ class WOSAI_SeedVault:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "seed": ("INT", {"default": 0, "min": 0, "max": MAX_SEED, "step": 1}),
+                # SeedVault owns its own stepping/random modes (see resolve). Letting
+                # ComfyUI attach its seed control widget would randomize or double-step
+                # the value right after queueing and overwrite the executed writeback.
+                "seed": (
+                    "INT",
+                    {"default": 0, "min": 0, "max": MAX_SEED, "step": 1, "control_after_generate": False},
+                ),
                 "min": ("INT", {"default": 0, "min": 0, "max": MAX_SEED, "step": 1}),
                 "max": ("INT", {"default": MAX_SEED, "min": 0, "max": MAX_SEED, "step": 1}),
                 "mode": (list(SEED_MODES), {"default": "manual"}),
@@ -34,6 +40,9 @@ class WOSAI_SeedVault:
 
     @classmethod
     def IS_CHANGED(cls, seed=0, min=0, max=MAX_SEED, mode="manual"):
+        if mode == "random":
+            # Random mode must never serve a cached seed on repeated runs.
+            return float("NaN")
         return stable_digest("seed_vault", seed, min, max, mode)
 
     @classmethod
@@ -49,8 +58,13 @@ class WOSAI_SeedVault:
         low, high = normalize_bounds(min, max)
         clamped = clamp_seed(seed, low, high)
         resolved = step_seed(clamped, low, high, mode)
-        # ``seed`` is the stable widget value; ``display_seed`` reflects the mode.
-        return (clamped, resolved, f"{low}-{high}")
+        seed_range = f"{low}-{high}"
+        # Both sockets expose the effective seed for this run; the UI payload lets
+        # the frontend write it back into the widget so stepping/random advance.
+        return {
+            "ui": {"wosai_seed_vault": [{"seed": resolved, "display_seed": resolved, "range": seed_range}]},
+            "result": (resolved, resolved, seed_range),
+        }
 
 
 NODE_CLASS_MAPPINGS = {"WOSAI_SeedVault": WOSAI_SeedVault}

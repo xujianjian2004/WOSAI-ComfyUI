@@ -169,7 +169,11 @@ def setup_routes() -> None:
                 else:
                     info = parse_civitai_info({})
                 info["has_preview"] = model_preview_path(full) is not None
-            result.append({"name": name, **info})
+            entry: dict[str, Any] = {**info, "name": name}
+            if info.get("name"):
+                # Keep the file name as ``name``; expose the Civitai title separately.
+                entry["title"] = info["name"]
+            result.append(entry)
         return web.json_response(result)
 
     @routes.get("/wosai/model_preview")

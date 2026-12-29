@@ -32,6 +32,18 @@ function imageUrlFor(node) {
     return `/view?${params.toString()}`;
 }
 
+function previewUrlFor(payload) {
+    const filename = payload?.preview;
+    if (!filename) return null;
+    const params = new URLSearchParams({
+        filename,
+        subfolder: "",
+        type: "temp",
+        channel: "rgb",
+    });
+    return `/view?${params.toString()}`;
+}
+
 function sessionPost(payload) {
     return api.fetchApi("/wosai/interactive_session", {
         method: "POST",
@@ -95,7 +107,7 @@ function openCropDialog(event) {
     document.body.appendChild(dialog);
 
     let baseImage = null;
-    const srcUrl = imageUrlFor(node);
+    const srcUrl = previewUrlFor(payload) || imageUrlFor(node);
     if (srcUrl) {
         baseImage = new Image();
         baseImage.onload = () => draw();

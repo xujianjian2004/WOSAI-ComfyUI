@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import json
+import os
+import tempfile
 import unittest
+from unittest import mock
 
 from wosai_core.batch_image import (
     alignment_plan,
@@ -47,6 +51,19 @@ class BatchImageCoreTests(unittest.TestCase):
         )
         self.assertEqual(normalize_metas("bad json"), [])
 
+    def test_normalize_metas_accepts_unicode_names(self):
+        metas = normalize_metas([
+            {"filename": "我的 图片.png", "type": "temp"},
+            {"filename": "图 1.jpg", "subfolder": "参考 图", "type": "input"},
+            {"filename": "a/b.png", "type": "input"},
+            {"filename": "a..png", "type": "input"},
+            {"filename": "bad\u0000.png", "type": "input"},
+        ])
+        self.assertEqual(metas, [
+            {"filename": "我的 图片.png", "subfolder": "", "type": "temp"},
+            {"filename": "图 1.jpg", "subfolder": "参考 图", "type": "input"},
+        ])
+
     def test_parse_pad_color(self):
         self.assertEqual(parse_pad_color("#f00"), (1.0, 0.0, 0.0))
         self.assertEqual(parse_pad_color("00ff00"), (0.0, 1.0, 0.0))
@@ -85,6 +102,25 @@ class BatchImageNodeContractTests(unittest.TestCase):
         self.assertEqual(node.VALIDATE_INPUTS("[]"), True)
         self.assertIsInstance(node.VALIDATE_INPUTS("not-json"), str)
         self.assertIsInstance(node.VALIDATE_INPUTS("[]", align_mode="bad"), str)
+
+    def test_is_changed_tracks_file_stat(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "shot.png")
+            with open(path, "wb") as handle:
+                handle.write(b"v1")
+            payload = json.dumps([{"filename": "shot.png", "type": "temp"}])
+            with mock.patch.object(WOSAI_BatchImageLoad, "_resolve_path", return_value=path):
+                os.utime(path, ns=(1_000_000_000, 1_000_000_000))
+                first = WOSAI_BatchImageLoad.IS_CHANGED(payload)
+                second = WOSAI_BatchImageLoad.IS_CHANGED(payload)
+                os.utime(path, ns=(2_000_000_000, 2_000_000_000))
+                third = WOSAI_BatchImageLoad.IS_CHANGED(payload)
+                with open(path, "wb") as handle:
+                    handle.write(b"version-2")
+                fourth = WOSAI_BatchImageLoad.IS_CHANGED(payload)
+                self.assertEqual(first, second)
+                self.assertNotEqual(second, third)
+                self.assertNotEqual(third, fourth)
 
     @unittest.skipIf(torch is None, "torch is unavailable")
     def test_align_tensor_pads_and_masks(self):

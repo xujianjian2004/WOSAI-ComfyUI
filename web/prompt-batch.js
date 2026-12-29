@@ -67,7 +67,7 @@ api.addEventListener("executed", (event) => {
     if (!node || node.type !== NODE_TYPE) return;
     const autoWidget = findWidget(node, "auto_increment");
     if (!autoWidget?.value) return;
-    const output = message?.output;
+    const output = message?.output?.wosai_prompt_batch?.[0] || message?.output;
     const total = Number(output?.total);
     const index = Number(output?.index);
     if (!Number.isFinite(total) || total <= 0 || !Number.isFinite(index)) return;

@@ -38,7 +38,7 @@ class WOSAI_BBoxBridge:
         if image is None or len(image) == 0:
             raise ValueError("image is empty")
         height, width = int(image.shape[1]), int(image.shape[2])
-        boxes = parse_bboxes(bboxes)
+        boxes = parse_bboxes(bboxes, width, height)
         chosen = union_bbox(boxes) if box_index < 0 else (boxes[box_index] if -1 < box_index < len(boxes) else None)
         if chosen is None:
             return image[:1], torch.ones((1, height, width), dtype=torch.float32), "{}"

@@ -89,7 +89,7 @@ async function openBrowser(widget, node, forcedType) {
             info.className = "wosai-mb-info";
             const name = document.createElement("div");
             name.className = "wosai-mb-name";
-            name.textContent = model.name_cn || model.name || "";
+            name.textContent = model.name_cn || model.title || model.name || "";
             name.title = model.name || "";
             const meta = document.createElement("div");
             meta.className = "wosai-mb-meta";
@@ -212,7 +212,11 @@ app.registerExtension({
                         fetch(`/wosai/models?type=${encodeURIComponent(value)}`)
                             .then((response) => response.ok ? response.json() : [])
                             .then((models) => {
-                                modelWidget.options.values = models.map((m) => m.name);
+                                const names = (models || []).map((m) => m.name).filter(Boolean);
+                                modelWidget.options.values = names;
+                                if (!names.includes(modelWidget.value)) {
+                                    modelWidget.value = names[0] || "";
+                                }
                                 app.graph?.setDirtyCanvas?.(true, true);
                             })
                             .catch((error) => console.warn("[WOSAI] model reload failed", error));

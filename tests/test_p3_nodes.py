@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import unittest
 
 from nodes.omni_slider_2d import WOSAI_OmniSlider2D
@@ -40,8 +41,12 @@ class SeedVaultCoreTests(unittest.TestCase):
 class SeedVaultNodeTests(unittest.TestCase):
     def test_resolve_and_validation(self):
         node = WOSAI_SeedVault()
-        self.assertEqual(node.resolve(5, 0, 10, "manual"), (5, 5, "0-10"))
-        self.assertEqual(node.resolve(5, 0, 10, "increment"), (5, 6, "0-10"))
+        manual = node.resolve(5, 0, 10, "manual")
+        self.assertEqual(manual["result"], (5, 5, "0-10"))
+        self.assertEqual(manual["ui"]["wosai_seed_vault"][0]["seed"], 5)
+        incremented = node.resolve(5, 0, 10, "increment")
+        self.assertEqual(incremented["result"], (6, 6, "0-10"))
+        self.assertEqual(incremented["ui"]["wosai_seed_vault"][0]["seed"], 6)
         self.assertIs(WOSAI_SeedVault.VALIDATE_INPUTS(5, 0, 10, "random"), True)
         self.assertIsInstance(WOSAI_SeedVault.VALIDATE_INPUTS(50, 0, 10, "manual"), str)
         self.assertIsInstance(WOSAI_SeedVault.VALIDATE_INPUTS(5, 0, 10, "bad"), str)
@@ -49,6 +54,7 @@ class SeedVaultNodeTests(unittest.TestCase):
             WOSAI_SeedVault.IS_CHANGED(1, 0, 10, "manual"),
             WOSAI_SeedVault.IS_CHANGED(2, 0, 10, "manual"),
         )
+        self.assertTrue(math.isnan(WOSAI_SeedVault.IS_CHANGED(1, 0, 10, "random")))
 
 
 class Slider2DTests(unittest.TestCase):

@@ -90,11 +90,13 @@ class TextNodeTests(unittest.TestCase):
 
     def test_prompt_batch_index_and_validation(self):
         node = WOSAI_PromptBatch()
+        first = node.get_prompt(json.dumps(["one", "two", "three"]), 1)
+        self.assertEqual(first["result"], ("two", 1, 3))
         self.assertEqual(
-            node.get_prompt(json.dumps(["one", "two", "three"]), 1),
-            ("two", 1, 3),
+            first["ui"]["wosai_prompt_batch"][0],
+            {"index": 1, "total": 3, "prompt": "two"},
         )
-        self.assertEqual(node.get_prompt("[]", 0, prompts=["x", "y"]), ("x", 0, 2))
+        self.assertEqual(node.get_prompt("[]", 0, prompts=["x", "y"])["result"], ("x", 0, 2))
         self.assertTrue(WOSAI_PromptBatch.VALIDATE_INPUTS("[]", 0))
         self.assertTrue(WOSAI_PromptBatch.VALIDATE_INPUTS("[]", 0, prompts=""))
         self.assertIsInstance(WOSAI_PromptBatch.VALIDATE_INPUTS("{bad", 0), str)

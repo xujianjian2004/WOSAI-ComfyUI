@@ -37,6 +37,25 @@ class WOSAI_ModelBrowser:
             },
         }
 
+    @classmethod
+    def VALIDATE_INPUTS(cls, model_type="checkpoints", selected_model=""):
+        """Validate against the selected folder type instead of a fixed combo list."""
+        try:
+            import folder_paths
+        except ImportError:
+            return True
+        if model_type not in folder_paths.folder_names_and_paths:
+            return f"Unknown model type: {model_type}"
+        if not selected_model:
+            return True
+        try:
+            names = [str(item) for item in folder_paths.get_filename_list(model_type)]
+        except (KeyError, TypeError, ValueError):
+            return True
+        if selected_model not in names:
+            return f"Model not found in {model_type}: {selected_model}"
+        return True
+
     def get_model(self, model_type, selected_model):
         return (str(selected_model or ""),)
 

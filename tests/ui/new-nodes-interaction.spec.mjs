@@ -139,6 +139,9 @@ test("batch image, prompt batch, and video widgets sync DOM state with serialize
 
             const videoRoot = document.querySelector(".wosai-video");
             const videoWidget = widget(videoNode, "video");
+            // Leftover videos in input/wosai_videos become the combo default;
+            // reset so waitUntil detects the upload instead of a stale value.
+            videoWidget.value = "";
             const videoFile = new File([new Uint8Array([0, 1, 2, 3, 4])], videoName, { type: "video/mp4" });
             const transfer = new DataTransfer();
             transfer.items.add(videoFile);
@@ -566,6 +569,7 @@ test("model browser, seed vault, and directional reroute expose their UI flows",
             }
             await new Promise((resolve) => setTimeout(resolve, 80));
             const widget = (name) => node.widgets?.find((entry) => entry.name === name);
+            const widgetNames = node.widgets?.map((entry) => entry.name) ?? [];
             widget("min").value = 0;
             widget("max").value = 10;
             widget("seed").value = 10;
@@ -590,10 +594,21 @@ test("model browser, seed vault, and directional reroute expose their UI flows",
             } finally {
                 app.queuePrompt = originalQueue;
             }
+            widget("mode").value = "increment";
+            apiModule.api.dispatchEvent(new CustomEvent("executed", {
+                detail: {
+                    node: node.id,
+                    output: { wosai_seed_vault: [{ seed: 3, display_seed: 3, range: "0-10" }] },
+                },
+            }));
+            const seedAfterIncrementEvent = widget("seed").value;
+            widget("mode").value = "manual";
             apiModule.api.dispatchEvent(new CustomEvent("executed", {
                 detail: { node: node.id, output: { seed: 12345 } },
             }));
             return {
+                widgetNames,
+                seedAfterIncrementEvent,
                 afterWrapUp,
                 afterIncrement,
                 afterDecrement,
@@ -605,6 +620,8 @@ test("model browser, seed vault, and directional reroute expose their UI flows",
             };
         });
         expect(seedState.afterWrapUp).toBe(0);
+        expect(seedState.widgetNames).not.toContain("control_after_generate");
+        expect(seedState.seedAfterIncrementEvent).toBe(3);
         expect(seedState.afterIncrement).toBe(1);
         expect(seedState.afterDecrement).toBe(0);
         expect(seedState.randomValue).toBeGreaterThanOrEqual(0);

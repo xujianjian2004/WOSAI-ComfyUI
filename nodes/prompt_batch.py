@@ -50,7 +50,11 @@ class WOSAI_PromptBatch:
         else:
             items = parse_prompts_json(prompts_json)
         prompt, clamped, total = select_prompt(items, int(index))
-        return (prompt, clamped, total)
+        # Emit UI data so ComfyUI sends the ``executed`` event used for auto-increment.
+        return {
+            "ui": {"wosai_prompt_batch": [{"index": clamped, "total": total, "prompt": prompt}]},
+            "result": (prompt, clamped, total),
+        }
 
 
 NODE_CLASS_MAPPINGS = {"WOSAI_PromptBatch": WOSAI_PromptBatch}

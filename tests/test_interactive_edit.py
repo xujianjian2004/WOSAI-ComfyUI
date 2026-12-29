@@ -51,6 +51,10 @@ class EditGeometryTests(unittest.TestCase):
         )
         self.assertIsNone(parse_crop_params({"x": 0, "y": 0, "width": 0, "height": 10}, 64, 64))
         self.assertIsNone(parse_crop_params("bad json", 64, 64))
+        self.assertIsNone(parse_crop_params("", 64, 64))
+        self.assertIsNone(parse_crop_params("  ", 64, 64))
+        self.assertIsNone(parse_crop_params("{}", 64, 64))
+        self.assertIsNone(parse_crop_params({}, 64, 64))
 
     def test_scale_crop_params(self):
         scaled = scale_crop_params(parse_crop_params({"x": 10, "y": 20, "width": 50, "height": 40}, 100, 100), 200, 200)
@@ -73,6 +77,21 @@ class EditGeometryTests(unittest.TestCase):
         self.assertAlmostEqual(union["w"], 0.6)
         pixels = bbox_to_pixels(union, 100, 100, padding=5)
         self.assertEqual((pixels["x"], pixels["y"], pixels["width"], pixels["height"]), (5, 15, 70, 60))
+
+    def test_parse_bboxes_accepts_points_editor_pixel_quads(self):
+        # WOSAI_PointsEditor outputs [[x1, y1, x2, y2], ...] in source pixels.
+        boxes = parse_bboxes(json.dumps([[10, 15, 30, 23]]), 40, 30)
+        self.assertEqual(len(boxes), 1)
+        self.assertAlmostEqual(boxes[0]["x"], 0.25)
+        self.assertAlmostEqual(boxes[0]["y"], 0.5)
+        self.assertAlmostEqual(boxes[0]["w"], 0.5)
+        self.assertAlmostEqual(boxes[0]["h"], 8 / 30)
+        # Pixel quads require dimensions; without them they are ignored safely.
+        self.assertEqual(parse_bboxes(json.dumps([[10, 15, 30, 23]])), [])
+        # Reversed corners are normalized, zero-area quads dropped.
+        reversed_box = parse_bboxes(json.dumps([[30, 23, 10, 15], [5, 5, 5, 9]]), 40, 30)
+        self.assertEqual(len(reversed_box), 1)
+        self.assertAlmostEqual(reversed_box[0]["x"], 0.25)
 
     def test_normalize_strokes(self):
         strokes = normalize_strokes('[[[-1, 0.5], [0.5, 2]], "bad"]')
@@ -125,6 +144,11 @@ class EditTensorTests(unittest.TestCase):
         self.assertEqual(tuple(result[0].shape), (1, 4, 4, 3))
         self.assertEqual(tuple(result[1].shape), (1, 4, 4))
         self.assertTrue(json.loads(result[2])["width"] == 4)
+        # Contract with WOSAI_PointsEditor: bboxes arrive as pixel quads.
+        from_points = WOSAI_BBoxBridge().crop_by_box(tensor, json.dumps([[2, 2, 6, 6]]), -1, 0)
+        self.assertEqual(tuple(from_points[0].shape), (1, 4, 4, 3))
+        self.assertEqual(tuple(from_points[1].shape), (1, 4, 4))
+        self.assertEqual(json.loads(from_points[2])["x"], 2)
 
     def test_brush_mask_node(self):
         tensor = torch.zeros((1, 16, 16, 3), dtype=torch.float32)
@@ -139,6 +163,19 @@ class EditTensorTests(unittest.TestCase):
         self.assertEqual(tuple(image.shape), (1, 4, 4, 3))
         self.assertEqual(tuple(mask.shape), (1, 4, 4))
         self.assertEqual(json.loads(out)["width"], 4)
+
+    def test_interactive_crop_blank_params_passthrough_without_node_id(self):
+        tensor = torch.ones((1, 8, 8, 3), dtype=torch.float32)
+        image, mask, out = WOSAI_InteractiveCrop().interactive_crop(tensor, "auto", "", "#000000", "")
+        self.assertEqual(tuple(image.shape), (1, 8, 8, 3))
+        self.assertEqual(tuple(mask.shape), (1, 8, 8))
+        self.assertEqual(out, "{}")
+
+    def test_interactive_crop_reuse_mode_never_requires_params(self):
+        tensor = torch.ones((1, 8, 8, 3), dtype=torch.float32)
+        image, mask, out = WOSAI_InteractiveCrop().interactive_crop(tensor, "reuse", "", "#000000", "reuse-node")
+        self.assertEqual(tuple(image.shape), (1, 8, 8, 3))
+        self.assertEqual(out, "{}")
 
 
 @unittest.skipIf(web is None, "aiohttp is not installed")

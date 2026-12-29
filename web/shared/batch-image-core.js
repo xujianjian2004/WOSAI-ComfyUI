@@ -1,8 +1,26 @@
 /** Pure helpers for the WOSAI batch image loader widget. */
 
-const SAFE_NAME = /^[A-Za-z0-9._\- ]+$/;
+const PATH_SEPARATORS = /[\\/]/;
 const ALLOWED_TYPES = new Set(["input", "temp", "output"]);
 const MAX_METAS = 256;
+
+function hasControlChar(value) {
+    for (let index = 0; index < value.length; index += 1) {
+        const code = value.charCodeAt(index);
+        if (code < 0x20 || code === 0x7f) return true;
+    }
+    return false;
+}
+
+function validComponent(value) {
+    return Boolean(value)
+        && value !== "."
+        && value !== ".."
+        && !value.startsWith(".")
+        && !value.includes("..")
+        && !PATH_SEPARATORS.test(value)
+        && !hasControlChar(value);
+}
 
 export function normalizeMetas(raw) {
     let items = raw;
@@ -20,9 +38,9 @@ export function normalizeMetas(raw) {
         const filename = String(item.filename || item.name || "").trim();
         const subfolder = String(item.subfolder || "").trim().replaceAll("\\", "/");
         const type = String(item.type || "input").trim().toLowerCase();
-        if (!filename || !SAFE_NAME.test(filename) || filename.includes("..") || filename.startsWith(".")) continue;
+        if (!validComponent(filename)) continue;
         if (!ALLOWED_TYPES.has(type)) continue;
-        if (subfolder && subfolder.split("/").some((part) => !part || part === "." || part === ".." || !SAFE_NAME.test(part))) continue;
+        if (subfolder && subfolder.split("/").some((part) => !validComponent(part))) continue;
         result.push({ filename, subfolder, type });
     }
     return result;

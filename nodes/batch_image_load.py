@@ -39,10 +39,31 @@ class WOSAI_BatchImageLoad:
         }
 
     @classmethod
+    def _file_signature(cls, images_json) -> str:
+        """Stat every referenced file so overwriting an upload busts ComfyUI's cache."""
+        try:
+            metas = normalize_metas(images_json)
+        except Exception:
+            return str(images_json)
+        parts: list[str] = []
+        for meta in metas:
+            path = cls._resolve_path(meta)
+            if path is None:
+                parts.append(f"{meta['type']}:{meta['subfolder']}/{meta['filename']}:missing")
+                continue
+            try:
+                stat = os.stat(path)
+                parts.append(f"{path}:{stat.st_mtime_ns}:{stat.st_size}")
+            except OSError:
+                parts.append(f"{path}:missing")
+        return "|".join(parts)
+
+    @classmethod
     def IS_CHANGED(cls, images_json="[]", selected_index=-1, batch_start=-1,
                    batch_end=-1, align_mode="largest", pad_color="#000000"):
         digest = hashlib.sha256()
-        for value in (images_json, selected_index, batch_start, batch_end, align_mode, pad_color):
+        for value in (images_json, selected_index, batch_start, batch_end,
+                      align_mode, pad_color, cls._file_signature(images_json)):
             digest.update(str(value).encode("utf-8"))
         return digest.hexdigest()
 
@@ -64,7 +85,10 @@ class WOSAI_BatchImageLoad:
 
     @staticmethod
     def _resolve_path(meta: dict[str, str]) -> str | None:
-        import folder_paths
+        try:
+            import folder_paths
+        except ImportError:
+            return None
 
         roots = {
             "input": folder_paths.get_input_directory(),

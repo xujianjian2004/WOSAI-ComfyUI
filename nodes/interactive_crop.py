@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 
 from wosai_core.batch_image import parse_pad_color
 from wosai_core.config import CATEGORY_PREFIX
@@ -12,6 +13,37 @@ from wosai_core.crop_tensor import apply_crop_params
 from wosai_core.interactive_session import DEFAULT_TIMEOUT, STORE, emit_event
 
 _SAVED: dict[str, dict[str, int]] = {}
+
+
+def _save_preview(image, node_id: str) -> str:
+    """Write the first frame into ComfyUI's temp dir so the crop dialog can show it."""
+    try:
+        import numpy as np
+        from PIL import Image
+
+        import folder_paths
+
+        frame = image[0]
+        if hasattr(frame, "detach"):
+            frame = frame.detach().cpu().numpy()
+        array = np.clip(np.asarray(frame, dtype="float32"), 0.0, 1.0)
+        pixels = (array * 255.0).round().astype("uint8")
+        directory = folder_paths.get_temp_directory()
+        os.makedirs(directory, exist_ok=True)
+        safe_id = "".join(ch if (ch.isalnum() or ch in "-_") else "_" for ch in str(node_id))[:64] or "node"
+        filename = f"wosai_crop_preview_{safe_id}.png"
+        Image.fromarray(pixels).save(os.path.join(directory, filename), "PNG")
+        return filename
+    except Exception:
+        return ""
+
+
+def _resolve_saved(saved: dict[str, int] | None, width: int, height: int) -> dict[str, int] | None:
+    if saved is None:
+        return None
+    if (saved["source_width"], saved["source_height"]) == (width, height):
+        return saved
+    return scale_crop_params(saved, width, height)
 
 
 class WOSAI_InteractiveCrop:
@@ -42,6 +74,9 @@ class WOSAI_InteractiveCrop:
     def IS_CHANGED(cls, image=None, mode="auto", crop_json="", pad_color="#000000", unique_id=""):
         if mode == "interactive":
             return float("NaN")
+        if mode == "auto" and parse_crop_params(crop_json, 1, 1) is None:
+            # Fresh auto-mode node must re-open the dialog instead of caching a passthrough.
+            return float("NaN")
         return hashlib.sha256(str((crop_json, pad_color, unique_id)).encode("utf-8")).hexdigest()
 
     @staticmethod
@@ -59,21 +94,32 @@ class WOSAI_InteractiveCrop:
         node_id = str(unique_id or "")
         saved = _SAVED.get(node_id)
 
-        params = parse_crop_params(crop_json, width, height)
-        if params is not None and params["source_width"] != width:
-            params = scale_crop_params(params, width, height)
-        elif params is None and saved is not None and mode != "interactive":
-            params = scale_crop_params(saved, width, height) if (saved["source_width"], saved["source_height"]) != (width, height) else saved
+        explicit = parse_crop_params(crop_json, width, height)
+        if explicit is not None and explicit["source_width"] != width:
+            explicit = scale_crop_params(explicit, width, height)
 
-        needs_interaction = mode == "interactive" or (params is None)
-        if needs_interaction and mode == "reuse" and saved is None:
-            needs_interaction = False
+        # auto: use explicit crop_json; open the dialog when it is missing. Do not fall
+        # back to the in-memory map here, so unrelated workflows sharing a node id never
+        # inherit stale crops. reuse: explicit or last saved params, never a dialog.
+        params = explicit
+        if mode == "reuse" and params is None:
+            params = _resolve_saved(saved, width, height)
+        needs_interaction = mode == "interactive" or (mode == "auto" and params is None)
 
         if needs_interaction and node_id:
+            preview = _save_preview(image, node_id)
             STORE.create(node_id, {"width": width, "height": height, "mode": mode})
-            emit_event("wosai_interactive_init", {"node_id": node_id, "width": width, "height": height})
+            payload = {"node_id": node_id, "width": width, "height": height}
+            if preview:
+                payload["preview"] = preview
+            emit_event("wosai_interactive_init", payload)
             result = STORE.wait(node_id, timeout=DEFAULT_TIMEOUT)
-            params = parse_crop_params(result or {}, width, height)
+            chosen = parse_crop_params(result, width, height)
+            if chosen is not None:
+                if chosen["source_width"] != width:
+                    chosen = scale_crop_params(chosen, width, height)
+                params = chosen
+            # cancel or timeout falls back to the explicit/saved params (or passthrough)
 
         if params is None:
             return self._passthrough(image)

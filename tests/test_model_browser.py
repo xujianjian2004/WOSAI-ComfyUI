@@ -60,6 +60,28 @@ class ModelBrowserCoreTests(unittest.TestCase):
             self.assertFalse((Path(tmp) / "model.wosai.notes.json.tmp").exists())
 
 
+class ModelBrowserValidationTests(unittest.TestCase):
+    def test_validate_inputs_uses_selected_folder(self):
+        from nodes.model_browser import WOSAI_ModelBrowser
+
+        fake = types.ModuleType("folder_paths")
+        fake.folder_names_and_paths = {"checkpoints": ([], set()), "loras": ([], set())}
+        fake.get_filename_list = lambda kind: ["one.safetensors"] if kind == "checkpoints" else ["lora-a.safetensors"]
+        previous = sys.modules.get("folder_paths")
+        sys.modules["folder_paths"] = fake
+        try:
+            self.assertIs(WOSAI_ModelBrowser.VALIDATE_INPUTS("checkpoints", "one.safetensors"), True)
+            self.assertIs(WOSAI_ModelBrowser.VALIDATE_INPUTS("loras", "lora-a.safetensors"), True)
+            self.assertIs(WOSAI_ModelBrowser.VALIDATE_INPUTS("loras", ""), True)
+            self.assertIsInstance(WOSAI_ModelBrowser.VALIDATE_INPUTS("nope", "x.safetensors"), str)
+            self.assertIsInstance(WOSAI_ModelBrowser.VALIDATE_INPUTS("loras", "one.safetensors"), str)
+        finally:
+            if previous is None:
+                sys.modules.pop("folder_paths", None)
+            else:
+                sys.modules["folder_paths"] = previous
+
+
 @unittest.skipIf(web is None, "aiohttp is not installed")
 class ModelBrowserRouteTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
@@ -112,6 +134,8 @@ class ModelBrowserRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(resp.status, 200)
         body = await resp.json()
         self.assertEqual(len(body), 1)
+        self.assertEqual(body[0]["name"], "one.safetensors")
+        self.assertEqual(body[0]["title"], "One")
         self.assertEqual(body[0]["base_model"], "SDXL")
         self.assertTrue(body[0]["has_preview"])
 
