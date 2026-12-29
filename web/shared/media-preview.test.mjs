@@ -4,8 +4,10 @@ import assert from "node:assert/strict";
 import {
     COMPARE_STAGE_RATIO_BOUNDS,
     COMPARE_VIEW_MODES,
+    COMPARE_ZOOM_MAX,
     collectDownstreamTargets,
     compareDisplayPair,
+    containRect,
     hasCompareMedia,
     mediaFromNodeOutput,
     mediaSourceRatio,
@@ -13,6 +15,10 @@ import {
     normalizeSplitPercent,
     normalizeViewMode,
     stageAspectRatio,
+    zoomCenterBounds,
+    zoomImageOffset,
+    zoomNextCenter,
+    zoomScaleStep,
 } from "./media-preview.js";
 
 test("normalizeSplitPercent preserves both comparison endpoints", () => {
@@ -239,3 +245,77 @@ test("collectDownstreamTargets returns empty for degenerate inputs", () => {
     );
 });
 
+test("containRect centers the contained content inside a letterboxed box", () => {
+    // 1:1 图片放进 800×400 的宽盒 → 400×400 居中，左右各留 200
+    assert.deepEqual(containRect(1, 800, 400), { x: 200, y: 0, w: 400, h: 400 });
+    // 16:9 放进 400×800 的高盒 → 400×225 居中，上下留白对称
+    const tall = containRect(16 / 9, 400, 800);
+    assert.equal(tall.x, 0);
+    assert.equal(tall.y, (800 - 225) / 2);
+    assert.equal(tall.w, 400);
+    assert.ok(Math.abs(tall.h - 225) < 1e-9);
+    // 非法比例退化成整盒；零尺寸返回空矩形（调用方据此跳过换算）
+    assert.deepEqual(containRect(0, 400, 300), { x: 0, y: 0, w: 400, h: 300 });
+    assert.deepEqual(containRect(1, 0, 300), { x: 0, y: 0, w: 0, h: 0 });
+});
+
+test("zoomScaleStep uses exponential steps and clamps to [1, max]", () => {
+    const zoomIn = zoomScaleStep(1, -100);
+    assert.ok(zoomIn > 1 && zoomIn < 1.5, `单格滚轮应平滑放大：${zoomIn}`);
+    // 反向滚回 1 以下不允许：1 就是「适配面板」
+    assert.equal(zoomScaleStep(1, 100), 1);
+    assert.equal(zoomScaleStep(zoomIn, 100), 1);
+    // 指数步进可逆：放大一步再缩小同一步回到原值
+    assert.ok(Math.abs(zoomScaleStep(zoomIn, 100) - 1) < 1e-9);
+    // 连续放大不越过上限，自定义上限同样生效
+    let scale = 1;
+    for (let i = 0; i < 300; i += 1) scale = zoomScaleStep(scale, -100);
+    assert.equal(scale, COMPARE_ZOOM_MAX);
+    assert.equal(zoomScaleStep(2, -1000, 3), 3);
+    // 零增量 / 非法增量保持不动
+    assert.equal(zoomScaleStep(2, 0), 2);
+});
+
+test("zoomNextCenter keeps the content point under the pointer fixed", () => {
+    // 指针就在面板中心：中心不变
+    assert.equal(zoomNextCenter(0.5, 0, 400, 2), 0.5);
+    // 指针在中心右侧 100px（当前显示宽 400）：放大 2× 后要让同一点留在光标下
+    // 原内容坐标 u = 0.5 + 100/400 = 0.75；新中心 = 0.75 - 100/800 = 0.625
+    assert.ok(Math.abs(zoomNextCenter(0.5, 100, 400, 2) - 0.625) < 1e-12);
+    // 缩小到 1× 时重新居中
+    assert.ok(Math.abs(zoomNextCenter(0.625, 100, 800, 0.5) - 0.5) < 1e-12);
+    // 无论锚点在哪，中心都夹在 [0, 1]
+    assert.equal(zoomNextCenter(0.5, 10000, 400, 2), 1);
+    assert.equal(zoomNextCenter(0.5, -10000, 400, 2), 0);
+});
+
+test("zoomCenterBounds intersects both panes and pins fitting content to center", () => {
+    // 内容完全装得进面板：只能居中
+    assert.deepEqual(zoomCenterBounds([{ span: 200, view: 400 }]), [0.5, 0.5]);
+    // 内容溢出：中心只能在露出留白之前的范围里移动
+    assert.deepEqual(zoomCenterBounds([{ span: 800, view: 400 }]), [0.25, 0.75]);
+    // 两栏取交集：一栏装得下就把共享中心锁在 0.5（否则另一栏会露白）
+    assert.deepEqual(
+        zoomCenterBounds([{ span: 800, view: 400 }, { span: 400, view: 400 }]),
+        [0.5, 0.5],
+    );
+    // 空输入不产生 NaN
+    assert.deepEqual(zoomCenterBounds([]), [0, 1]);
+});
+
+test("zoomImageOffset maps the normalized center onto the pane center", () => {
+    const rect = { x: 200, y: 0, w: 400, h: 400 };
+    const view = { viewWidth: 800, viewHeight: 400 };
+    // k = 1、居中 ⇒ 不需要任何平移（默认 contain 居中外观）
+    const base = zoomImageOffset({ scale: 1, centerX: 0.5, centerY: 0.5, rect, ...view });
+    assert.ok(Math.abs(base.x) < 1e-9 && Math.abs(base.y) < 1e-9);
+    // 2× 居中：内容中心（盒内 x=400, y=200）放大后落在面板中心（400, 200）
+    const doubled = zoomImageOffset({ scale: 2, centerX: 0.5, centerY: 0.5, rect, ...view });
+    assert.equal(2 * 400 + doubled.x, 400);
+    assert.equal(2 * 200 + doubled.y, 200);
+    // 2× 看右半 (u = 0.75)：u 对应盒内点数 x = 200 + 0.75×400 = 500；
+    // 变换后应正好落在面板中心 400 ⇒ x = 400 − 2×500 = −600
+    const panned = zoomImageOffset({ scale: 2, centerX: 0.75, centerY: 0.5, rect, ...view });
+    assert.equal(2 * 500 + panned.x, 400);
+    assert.ok(Math.abs(panned.x - -600) < 1e-9);
+});

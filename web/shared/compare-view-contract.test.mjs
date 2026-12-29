@@ -49,7 +49,8 @@ test("CSS 里所有视图规则都以 .wosai-image-compare-stage 限定", () => 
 // 且舞台本身的圆角会在分割线走到边缘时裁掉热区。
 test("舞台与图片层四角为直角", () => {
     assert.match(CSS, /\.wosai-image-compare-stage \{\n[^}]*border-radius: 0;/s);
-    assert.match(CSS, /\.wosai-image-compare-top \{\n[^}]*border-radius: 0;/s);
+    // 两个图层容器都继承舞台圆角（= 0），各自还是裁剪窗
+    assert.match(CSS, /\.wosai-image-compare-base,\n\.wosai-image-compare-top \{\n[^}]*border-radius: inherit;/s);
 });
 
 // 橙色品牌色在暖色调图片上融进去，分割线与活跃控件改用主文本色，
@@ -68,16 +69,16 @@ test("分割线与活跃控件颜色使用主文本色而非橙色强调色", ()
 test("双拼视图把图层切成半幅并补上主轴尺寸", () => {
     // left/top 偏移必须与主轴尺寸成对出现，否则 100% 尺寸会把面板推出舞台边界
     // 底层（B）占右/下半、上层（A）占左/上半：与滑动视图「左端是 A」同向
-    assert.match(CSS, /is-view-side > img \{[^}]*left: 50%;[^}]*width: 50%;/s);
+    assert.match(CSS, /is-view-side > \.wosai-image-compare-base \{[^}]*left: 50%;[^}]*width: 50%;/s);
     assert.match(CSS, /is-view-side \.wosai-image-compare-top \{[^}]*right: auto;[^}]*width: 50%;/s);
-    assert.match(CSS, /is-view-stack > img \{[^}]*top: 50%;[^}]*height: 50%;/s);
+    assert.match(CSS, /is-view-stack > \.wosai-image-compare-base \{[^}]*top: 50%;[^}]*height: 50%;/s);
     assert.match(CSS, /is-view-stack \.wosai-image-compare-top \{[^}]*bottom: auto;[^}]*height: 50%;/s);
 });
 
 test("双拼视图所有圆角为直角", () => {
-    assert.match(CSS, /is-view-side > img \{[^}]*border-radius: 0;/s);
+    assert.match(CSS, /is-view-side > \.wosai-image-compare-base \{[^}]*border-radius: 0;/s);
     assert.match(CSS, /is-view-side \.wosai-image-compare-top \{[^}]*border-radius: 0;/s);
-    assert.match(CSS, /is-view-stack > img \{[^}]*border-radius: 0;/s);
+    assert.match(CSS, /is-view-stack > \.wosai-image-compare-base \{[^}]*border-radius: 0;/s);
     assert.match(CSS, /is-view-stack \.wosai-image-compare-top \{[^}]*border-radius: 0;/s);
 });
 
@@ -113,10 +114,8 @@ test("拖动方向 = 画面呈现的图：左端 A、右端 B", () => {
     assert.match(JS, /const firstUrl = imageUrl\(display\.b\);/);
     assert.match(JS, /const secondUrl = imageUrl\(display\.a\);/);
     assert.match(JS, /root\.classList\.toggle\("has-first", Boolean\(display\.b\)\)/);
-    // 底部已不再渲染 A/B 角标：角标语义（标端点 vs 标所在面板）与拖动方向互相
-    // 打架，改为不显示，方向只由「拖到哪端就是哪张图」表达
-    assert.doesNotMatch(JS, /wosai-image-compare-label/);
-    assert.doesNotMatch(CSS, /wosai-image-compare-label/);
+    // A/B 标签已从常驻角标改为「滑动时短暂显示」（语义见下方滑动标签用例），
+    // 这里只锁拖动方向本身：底层必须是 B、上层必须是 A
 });
 
 test("拖拽光标只在滑动视图开启", () => {
@@ -598,4 +597,76 @@ test("预览图像统一按 RGB 取，透明区不再透出舞台底色", () => 
     assert.match(JS, /\/\^\(\?:blob:\|data:\)\//);
     // 已算好的 URL 必须原样复用：探针与渲染不能各拼一个字符串
     assert.match(JS, /const url = imageUrl\(media\);/);
+});
+
+// ── 滑动标签（图片 A / 图片 B）与双栏同步缩放（2026-12-29）────────────
+test("滑动标签只在滑动视图、双图齐备且真实滑动时出现", () => {
+    assert.match(JS, /labelLayer\.className = "wosai-image-compare-labels";/);
+    assert.match(JS, /stage\.append\(basePane, secondWrap, divider, line, grab, labelLayer\);/);
+    const eligible = JS.match(/const labelsEligible = \(\) => [\s\S]*?;/);
+    assert.ok(eligible, "缺少 labelsEligible");
+    assert.match(eligible[0], /state\.viewMode === COMPARE_VIEW_DEFAULT/);
+    assert.match(eligible[0], /Boolean\(payload\.a && payload\.b\)/);
+    // 指针在图上随便划过不该弹标签：只有 split 真的变了才显示
+    assert.match(JS, /if \(changed\) showLabels\(\);/);
+    // 端点按实测宽度隐藏会被舞台边缘裁掉的标签
+    assert.match(JS, /labelLeft\.classList\.toggle\("is-out", leftOut\);/);
+    assert.match(JS, /labelRight\.classList\.toggle\("is-out", rightOut\);/);
+    // CSS：容器默认不显示，滑动视图才参与布局；显隐走 opacity 不碰高度
+    assert.match(CSS, /\.wosai-image-compare-labels \{\n[^}]*display: none;/s);
+    assert.match(CSS, /\.wosai-image-compare-stage\.is-view-slide \.wosai-image-compare-labels \{\s*display: block;/);
+    assert.match(CSS, /\.wosai-image-compare-stage\.is-labeling \.wosai-image-compare-labels \{\s*opacity: 1;/);
+    // 标签层绝对定位，不进入 getWidgetHeight 的高度契约
+    const heightFn = JS.match(/const getWidgetHeight = \(\) => \{[\s\S]*?\n {4}\};/);
+    assert.doesNotMatch(heightFn[0], /label/i, "滑动标签不得进入高度计算");
+});
+
+test("标签身份跟随交换 A/B 对调（按当前显示的图命名）", () => {
+    // 未交换：分割线左（底层）= 图片 B、右（上层）= 图片 A；交换后对调
+    assert.match(JS, /labelLeft\.textContent = swapped \? aText : bText;/);
+    assert.match(JS, /labelRight\.textContent = swapped \? bText : aText;/);
+    // 文案走静态 i18n key，语言切换时也会重写
+    assert.ok(JS.includes('t("nodes.imageCompare.sideA", "Image A")'));
+    assert.ok(JS.includes('t("nodes.imageCompare.sideB", "Image B")'));
+    const refresh = JS.match(/node\.__wosaiCompareRefreshText = \(\) => \{[\s\S]*?\n {4}\};/);
+    assert.match(refresh[0], /refreshLabelText\(\);/);
+    // 换图 / 交换都经过 renderImages ⇒ 在那里重算文案并复位缩放
+    assert.match(JS, /resetZoom\(\);\s*\n\s*refreshLabelText\(\);/);
+});
+
+test("双栏缩放共用倍率与归一化中心，且变换写在独立裁剪窗内的 img 上", () => {
+    assert.match(JS, /basePane\.className = "wosai-image-compare-base";/);
+    assert.match(JS, /zoomScaleStep\(zoomScale, event\.deltaY/);
+    assert.match(JS, /zoomNextCenter\(/);
+    assert.match(JS, /zoomImageOffset\(/);
+    assert.match(JS, /img\.style\.transform = `translate\(/);
+    // 裁剪必须在未变换的外层：panes 自带 overflow hidden
+    assert.match(CSS, /\.wosai-image-compare-base,\n\.wosai-image-compare-top \{\n[^}]*overflow: hidden;/s);
+    // 缩放原点固定左上角，zoomImageOffset 的换算才成立
+    assert.match(CSS, /transform-origin: 0 0;/);
+});
+
+test("滚轮拦截边界：仅 side、无修饰键、且未到 1× 下滚放行", () => {
+    const wheel = JS.match(/const onStageWheel = \(event\) => \{[\s\S]*?\n {4}\};/);
+    assert.ok(wheel, "缺少 onStageWheel");
+    assert.match(wheel[0], /if \(!zoomEligible\(\)\) return;/);
+    assert.match(wheel[0], /event\.ctrlKey \|\| event\.metaKey \|\| event\.shiftKey \|\| event\.altKey/);
+    assert.match(wheel[0], /if \(zoomScale <= 1 && event\.deltaY >= 0\) return;/);
+    assert.match(wheel[0], /event\.preventDefault\(\);/);
+    assert.match(wheel[0], /event\.stopPropagation\(\);/);
+    // 监听挂在 stage（比 root 的滚轮转发更靠内），并允许 preventDefault
+    assert.match(JS, /stage\.addEventListener\("wheel", onStageWheel, \{ passive: false, signal \}\);/);
+    const eligible = JS.match(/const zoomEligible = \(\) => [\s\S]*?;/);
+    assert.match(eligible[0], /state\.viewMode === "side"/);
+    assert.match(eligible[0], /Boolean\(payload\.a && payload\.b\)/);
+});
+
+test("视图切换 / 换图 / 双击 / Esc 都会复位缩放，节点销毁时清理定时器与观察器", () => {
+    assert.match(JS, /if \(state\.viewMode !== "side"\) resetZoom\(\);/);
+    assert.match(JS, /stage\.addEventListener\("dblclick"/);
+    assert.match(JS, /if \(event\.key === "Escape" && zoomScale > 1\) resetZoom\(\);/);
+    assert.match(JS, /stopLabelTimer\(\);/);
+    assert.match(JS, /zoomObserver\?\.disconnect\(\);/);
+    // 缩放只属于左右并排视图的瞬时交互态，不写入 properties
+    assert.doesNotMatch(JS, /wosai_compare_zoom/);
 });

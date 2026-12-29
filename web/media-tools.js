@@ -17,8 +17,10 @@ import {
 import {
     COMPARE_VIEW_DEFAULT,
     COMPARE_VIEW_MODES,
+    COMPARE_ZOOM_MAX,
     collectDownstreamTargets,
     compareDisplayPair,
+    containRect,
     hasCompareMedia,
     mediaFromNodeOutput,
     mediaSourceRatio,
@@ -26,6 +28,10 @@ import {
     normalizeSplitPercent,
     normalizeViewMode,
     stageAspectRatio,
+    zoomCenterBounds,
+    zoomImageOffset,
+    zoomNextCenter,
+    zoomScaleStep,
 } from "./shared/media-preview.js";
 import { getWOSAIVarNum } from "./shared/shared-utils.js";
 import {
@@ -40,7 +46,7 @@ const cleanups = new WeakMap();
 const patchedNodeTypes = new Set();
 let offLanguage = null;
 const MEDIA_STYLES = [
-    ["wosai-media-tools-style", new URL("./styles/media-tools.css?v=23", import.meta.url).href],
+    ["wosai-media-tools-style", new URL("./styles/media-tools.css?v=24", import.meta.url).href],
 ];
 
 // 视图切换按钮图标（内联 SVG，仅描述几何形状，颜色全部交给 currentColor）。
@@ -463,12 +469,18 @@ function createImageCompare(node) {
     root.className = "wosai-image-compare";
     const stage = document.createElement("div");
     stage.className = "wosai-image-compare-stage";
+    // 底层图层（滑动视图左侧可见 / 双拼右半·下半）放进自己的裁剪窗：side 视图
+    // 放大时由静态外层裁切，缩放不会溢到相邻面板，裁剪路径也不会跟着 transform 跑。
+    const basePane = document.createElement("div");
+    basePane.className = "wosai-image-compare-base";
     const first = document.createElement("img");
     first.draggable = false;
+    basePane.append(first);
     const secondWrap = document.createElement("div");
     secondWrap.className = "wosai-image-compare-top";
     const second = document.createElement("img");
     second.draggable = false;
+    secondWrap.append(second);
     // 双拼视图的面板分隔缝：滑动视图不需要（那里由分割线承担）
     const divider = document.createElement("div");
     divider.className = "wosai-image-compare-divider";
@@ -505,9 +517,23 @@ function createImageCompare(node) {
         viewButtons.set(mode, button);
         viewBar.append(button);
     }
-    // 图像区按顺序挂：图层 → 面板分隔缝 → 分割线交互层 → 底部工具栏
-    // → 隐藏的原生滑块
-    stage.append(first, secondWrap, divider, line, grab);
+    // 滑动标签层：拖动 / 悬停滑动分割线时，在两侧短暂标出此刻显示的是哪张图
+    // （图片 A / 图片 B，随「交换 A/B」对调）。纯装饰，读屏由交换按钮承担语义
+    const labelLayer = document.createElement("div");
+    labelLayer.className = "wosai-image-compare-labels";
+    labelLayer.setAttribute("aria-hidden", "true");
+    const labelLeft = document.createElement("span");
+    labelLeft.className = "wosai-image-compare-label is-left";
+    const labelRight = document.createElement("span");
+    labelRight.className = "wosai-image-compare-label is-right";
+    labelLayer.append(labelLeft, labelRight);
+    // 放大倍率徽标：仅 side 视图放大后出现，点击复位（Esc / 双击画面同样复位）
+    const zoomBadge = document.createElement("button");
+    zoomBadge.type = "button";
+    zoomBadge.className = "wosai-image-compare-zoom";
+    // 图像区按顺序挂：图层 → 面板分隔缝 → 分割线交互层 → 标签层 → 底部工具栏
+    // → 缩放徽标 → 隐藏的原生滑块
+    stage.append(basePane, secondWrap, divider, line, grab, labelLayer);
     // 原生滑块不再单独占一行（视觉隐藏，1px）：只承担键盘操作与无障碍语义，
     // 分割位置由图像区内的悬停（rgthree 式，无需点击）或拖拽控制
     const slider = document.createElement("input");
@@ -527,7 +553,7 @@ function createImageCompare(node) {
         "</svg>",
     ].join("");
     bottomBar.append(viewBar, swap);
-    stage.append(bottomBar, slider, empty);
+    stage.append(bottomBar, zoomBadge, slider, empty);
     root.append(stage);
 
     // ── 闲置自动淡出 ──────────────────────────────────────────────
@@ -591,6 +617,8 @@ function createImageCompare(node) {
     }, { signal });
     stage.addEventListener("pointerleave", () => {
         if (!idleLocked) scheduleIdle(IDLE_LEAVE_DELAY);
+        // 指针离开图像区，滑动标签立即淡出（不必等计时器）
+        hideLabels();
     }, { signal });
     // 指针停在控件上时收起会同时抽掉命中区（idle 会关 pointer-events），必须先锁住
     bottomBar.addEventListener("pointerenter", () => lockIdle(true), { signal });
@@ -628,6 +656,9 @@ function createImageCompare(node) {
         const splittable = state.viewMode === COMPARE_VIEW_DEFAULT;
         slider.disabled = !splittable;
         slider.tabIndex = splittable ? 0 : -1;
+        // 切换视图后旧视图的瞬时交互态失效：标签只属于滑动视图、缩放只属于左右并排
+        if (state.viewMode !== COMPARE_VIEW_DEFAULT) hideLabels();
+        if (state.viewMode !== "side") resetZoom();
     };
 
     const applyStageRatio = () => {
@@ -737,6 +768,7 @@ function createImageCompare(node) {
         line.style.left = `${value}%`;
         // 写在 root 上：分割线与拖拽热区读同一个百分比，保证严格共线
         root.style.setProperty("--wosai-compare-split", `${value}%`);
+        syncLabelEdges(value);
     };
     const renderImages = () => {
         const display = compareDisplayPair(payload, swapped);
@@ -758,9 +790,262 @@ function createImageCompare(node) {
         // 载荷尺寸可以先于图片解码给出宽高比，避免首帧先按 16:9 兜底再跳一次
         const sourceRatio = mediaSourceRatio(display.a) || mediaSourceRatio(display.b);
         if (sourceRatio > 0) commitLayout(sourceRatio);
+        // 换图 / 交换都会改变画面构图：复位缩放，重算标签文案与身份
+        resetZoom();
+        refreshLabelText();
+        if (!labelsEligible()) hideLabels();
         // 换图是「刚发生的动作」：控件先露出来，让新图的尺寸与当前视图状态可见
         revealControls(IDLE_REVEAL_HOLD);
     };
+
+    // ── 滑动标签（图片 A / 图片 B）───────────────────────────────
+    // 只在滑动视图、两侧都有图、且这次移动真的改变了分割位置时出现；停下 /
+    // 离开 / 切视图即淡出。标签按「当前显示的是哪张图」命名，交换 A/B 后跟随
+    // 对调（不是固定左 A 右 B 的位置名），避免标签与画面内容错位。
+    const LABEL_HOLD_MS = 700;
+    const LABEL_KEY_HOLD_MS = 900;
+    const LABEL_DRAG_TAIL_MS = 400;
+    let labelTimer = 0;
+    let labelWidths = { left: 0, right: 0 };
+
+    const labelsEligible = () => state.viewMode === COMPARE_VIEW_DEFAULT
+        && Boolean(payload.a && payload.b);
+    const stopLabelTimer = () => {
+        if (labelTimer) clearTimeout(labelTimer);
+        labelTimer = 0;
+    };
+    const hideLabels = () => {
+        stopLabelTimer();
+        stage.classList.remove("is-labeling");
+    };
+    /** 按当前 split 与舞台宽度隐藏会被边缘裁掉的标签（0% / 100% 端点） */
+    const syncLabelEdges = (value) => {
+        const width = stage.clientWidth || 0;
+        const gap = getWOSAIVarNum("--ws-compare-label-gap", 6);
+        const x = (value / 100) * width;
+        const leftOut = width > 0 && labelWidths.left > 0 && x < labelWidths.left + gap;
+        const rightOut = width > 0 && labelWidths.right > 0 && width - x < labelWidths.right + gap;
+        labelLeft.classList.toggle("is-out", leftOut);
+        labelRight.classList.toggle("is-out", rightOut);
+    };
+    const showLabels = (hold = LABEL_HOLD_MS) => {
+        if (!labelsEligible()) return;
+        // 标签用 opacity 隐藏、始终保有布局：宽度只在文本/图层变化后重测一次
+        if ((labelWidths.left <= 0 || labelWidths.right <= 0) && stage.clientWidth > 0) {
+            labelWidths = {
+                left: labelLeft.offsetWidth || 0,
+                right: labelRight.offsetWidth || 0,
+            };
+        }
+        stage.classList.add("is-labeling");
+        syncLabelEdges(normalizeSplitPercent(slider.value));
+        stopLabelTimer();
+        labelTimer = setTimeout(() => {
+            labelTimer = 0;
+            // 拖拽期间保持常显，等松手由 endSplitDrag 再排尾段淡出
+            if (stage.classList.contains("is-dragging")) return;
+            stage.classList.remove("is-labeling");
+        }, hold);
+    };
+    const refreshLabelText = () => {
+        const aText = t("nodes.imageCompare.sideA", "Image A");
+        const bText = t("nodes.imageCompare.sideB", "Image B");
+        // 未交换：底层（分割线左侧）是图片 B、上层（右侧）是图片 A —— 由现有图层
+        // 分配推导（见 renderImages），勿照「左 A 右 B」字面直觉写；交换后两标签对调
+        labelLeft.textContent = swapped ? aText : bText;
+        labelRight.textContent = swapped ? bText : aText;
+        labelWidths = { left: 0, right: 0 };
+        const resetText = t("nodes.imageCompare.resetZoom", "Reset zoom");
+        zoomBadge.title = resetText;
+        zoomBadge.setAttribute("aria-label", resetText);
+        if (zoomScale > 1) zoomBadge.textContent = `${zoomScale.toFixed(1)}×`;
+    };
+
+    // ── 双栏同步滚轮缩放（side 视图）─────────────────────────────
+    // 两栏共用倍率 + 归一化视图中心（换算见 media-preview.js 的 zoom* 纯函数）：
+    // 同一内容点永远落在各自面板中心，所以左右始终看到同一处细节（比例不同的
+    // 两图按各自内容坐标对齐，而不是按面板像素对齐）。
+    // 拦截边界：仅 side 视图且双图齐备、无修饰键时才接管滚轮；k = 1 继续下滚
+    // 以及 Ctrl/Meta/Shift + 滚轮一律放行，交回画布的滚轮转发（画布缩放不被锁死）。
+    let zoomScale = 1;
+    let zoomCenterX = 0.5;
+    let zoomCenterY = 0.5;
+    let panDrag = null;
+
+    const zoomEligible = () => state.viewMode === "side"
+        && Boolean(payload.a && payload.b);
+    const paneAspect = (img, media) => {
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+            return img.naturalWidth / img.naturalHeight;
+        }
+        return mediaSourceRatio(media) || 1;
+    };
+    const paneRects = () => {
+        const width = secondWrap.clientWidth || 0;
+        const height = secondWrap.clientHeight || 0;
+        const display = compareDisplayPair(payload, swapped);
+        return {
+            width,
+            height,
+            // 上层 second = 当前显示的 a（左右并排在左半）；底层 first = 当前显示的 b
+            top: containRect(paneAspect(second, display.a), width, height),
+            base: containRect(paneAspect(first, display.b), width, height),
+        };
+    };
+    const zoomMaxScale = (geo) => {
+        // 上限还受原图 1:1 像素约束：继续放大只会变糊，两栏取更小的那个
+        let cap = COMPARE_ZOOM_MAX;
+        for (const [img, rect] of [[second, geo.top], [first, geo.base]]) {
+            const natural = img.naturalWidth || 0;
+            if (natural > 0 && rect.w > 0) cap = Math.min(cap, natural / rect.w);
+        }
+        return Math.max(1, cap);
+    };
+    const clearZoomStyles = () => {
+        second.style.removeProperty("transform");
+        first.style.removeProperty("transform");
+        stage.classList.remove("is-zoomed", "is-panning");
+        zoomBadge.textContent = "";
+    };
+    const resetZoom = () => {
+        zoomScale = 1;
+        zoomCenterX = 0.5;
+        zoomCenterY = 0.5;
+        panDrag = null;
+        clearZoomStyles();
+    };
+    const applyZoom = () => {
+        if (!zoomEligible() || zoomScale <= 1) {
+            resetZoom();
+            return;
+        }
+        const geo = paneRects();
+        if (geo.width <= 0 || geo.height <= 0) return;
+        const k = zoomScale;
+        const bx = zoomCenterBounds([
+            { span: geo.top.w * k, view: geo.width },
+            { span: geo.base.w * k, view: geo.width },
+        ]);
+        const by = zoomCenterBounds([
+            { span: geo.top.h * k, view: geo.height },
+            { span: geo.base.h * k, view: geo.height },
+        ]);
+        zoomCenterX = Math.min(bx[1], Math.max(bx[0], zoomCenterX));
+        zoomCenterY = Math.min(by[1], Math.max(by[0], zoomCenterY));
+        const round = (value) => Math.round(value * 100) / 100;
+        for (const [img, rect] of [[second, geo.top], [first, geo.base]]) {
+            const offset = zoomImageOffset({
+                scale: k,
+                centerX: zoomCenterX,
+                centerY: zoomCenterY,
+                rect,
+                viewWidth: geo.width,
+                viewHeight: geo.height,
+            });
+            img.style.transform = `translate(${round(offset.x)}px, ${round(offset.y)}px) scale(${round(k)})`;
+        }
+        stage.classList.add("is-zoomed");
+        zoomBadge.textContent = `${k.toFixed(1)}×`;
+    };
+    const paneUnderPointer = (event) => {
+        const display = compareDisplayPair(payload, swapped);
+        const candidates = [
+            { pane: secondWrap, img: second, media: display.a },
+            { pane: basePane, img: first, media: display.b },
+        ];
+        let hit = candidates[0];
+        for (const candidate of candidates) {
+            const box = candidate.pane.getBoundingClientRect();
+            if (event.clientX >= box.left && event.clientX <= box.right
+                && event.clientY >= box.top && event.clientY <= box.bottom) {
+                hit = candidate;
+                break;
+            }
+        }
+        const box = hit.pane.getBoundingClientRect();
+        return {
+            localX: event.clientX - box.left,
+            localY: event.clientY - box.top,
+            width: box.width,
+            height: box.height,
+            rect: containRect(paneAspect(hit.img, hit.media), box.width, box.height),
+        };
+    };
+    const onStageWheel = (event) => {
+        if (!zoomEligible()) return;
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        if (bottomBar.contains(event.target) || zoomBadge.contains(event.target)) return;
+        // 未放大且继续向下滚 = 想拉远画布：放行给画布的滚轮转发
+        if (zoomScale <= 1 && event.deltaY >= 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const geo = paneRects();
+        if (geo.width <= 0 || geo.height <= 0) return;
+        const next = zoomScaleStep(zoomScale, event.deltaY, zoomMaxScale(geo));
+        // 已到上限 / 已到 1× 的临界：仍然吞掉这次滚轮，避免「图片到顶后画布突然开始缩放」
+        if (next === zoomScale) return;
+        const hit = paneUnderPointer(event);
+        const ratio = next / zoomScale;
+        // 光标下的内容点保持不动：按光标所在栏的内容坐标系更新共享中心
+        zoomCenterX = zoomNextCenter(
+            zoomCenterX,
+            hit.localX - hit.width / 2,
+            hit.rect.w * zoomScale,
+            ratio,
+        );
+        zoomCenterY = zoomNextCenter(
+            zoomCenterY,
+            hit.localY - hit.height / 2,
+            hit.rect.h * zoomScale,
+            ratio,
+        );
+        zoomScale = next;
+        if (zoomScale <= 1) {
+            resetZoom();
+            return;
+        }
+        applyZoom();
+    };
+    const startPan = (event) => {
+        const hit = paneUnderPointer(event);
+        panDrag = {
+            lastX: event.clientX,
+            lastY: event.clientY,
+            // 屏幕位移 → 归一化中心的换算率：取起始栏当前显示的内容尺寸
+            spanX: Math.max(1, hit.rect.w * zoomScale),
+            spanY: Math.max(1, hit.rect.h * zoomScale),
+        };
+        try {
+            stage.setPointerCapture?.(event.pointerId);
+        } catch (_) {
+            // 合成事件没有真实活动指针：捕获失败不影响平移状态机
+        }
+        stage.classList.add("is-panning");
+        event.preventDefault();
+    };
+    const endPan = () => {
+        if (!panDrag) return;
+        panDrag = null;
+        stage.classList.remove("is-panning");
+    };
+    stage.addEventListener("wheel", onStageWheel, { passive: false, signal });
+    zoomBadge.addEventListener("pointerdown", (event) => event.stopPropagation(), { signal });
+    zoomBadge.addEventListener("click", () => resetZoom(), { signal });
+    stage.addEventListener("dblclick", (event) => {
+        if (!zoomEligible() || zoomScale <= 1) return;
+        if (bottomBar.contains(event.target) || zoomBadge.contains(event.target)) return;
+        event.preventDefault();
+        resetZoom();
+    }, { signal });
+    document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && zoomScale > 1) resetZoom();
+    }, { signal });
+    const zoomObserver = typeof ResizeObserver === "function"
+        ? new ResizeObserver(() => {
+            if (zoomScale > 1) applyZoom();
+        })
+        : null;
+    zoomObserver?.observe(stage);
 
     // ── 上游直读：不执行也能出图 ────────────────────────────────────
     // ComfyUI 前端把「每个节点最近一次产出」缓存在 app.nodeOutputs 上，LoadImage
@@ -951,7 +1236,11 @@ function createImageCompare(node) {
         if (hit) refreshFromUpstream();
     };
     api.addEventListener("executed", onUpstreamExecuted);
-    slider.addEventListener("input", updateSplit, { signal });
+    // 键盘方向键改分割位置时也要亮出标签（指针不在图上的路径）
+    slider.addEventListener("input", () => {
+        updateSplit();
+        showLabels(LABEL_KEY_HOLD_MS);
+    }, { signal });
     // 交换按钮与视图按钮都浮在图像区上，需拦住 pointerdown，
     // 否则会被 stage 当成分割线拖拽的起点
     swap.addEventListener("pointerdown", (event) => event.stopPropagation(), { signal });
@@ -992,8 +1281,11 @@ function createImageCompare(node) {
     const setSplitFromPointer = (event) => {
         const rect = stage.getBoundingClientRect();
         const value = Math.max(0, Math.min(100, ((event.clientX - rect.left) / rect.width) * 100));
+        const changed = Math.abs(value - (Number(slider.value) || 0)) > 0.5;
         slider.value = String(value);
         updateSplit();
+        // 只有真的滑动了才弹标签：指针在图上随便划过不该反复打断画面
+        if (changed) showLabels();
     };
     // 分割拖拽只在滑动视图生效：双拼视图没有分割线，任意拖动都会变成「误触滑块」
     const isSplittable = () => state.viewMode === COMPARE_VIEW_DEFAULT;
@@ -1001,6 +1293,12 @@ function createImageCompare(node) {
     // 悬停在底部控件（视图 / 交换按钮）上时浮标不跟手，避免误移分割线；触摸设备
     // 没有悬停，按下拖拽路径照常工作（pointerdown 仍会捕获指针并设定初值）。
     stage.addEventListener("pointerdown", (event) => {
+        // 放大后的左右并排：按住拖动平移两栏（图像区没有分割线可拖）
+        if (state.viewMode === "side" && zoomScale > 1
+            && !bottomBar.contains(event.target) && !zoomBadge.contains(event.target)) {
+            startPan(event);
+            return;
+        }
         if (!isSplittable()) return;
         // 拖拽期间锁住闲置：分辨率低时拖到一半控件消失会让人以为操作中断了
         lockIdle(true);
@@ -1010,6 +1308,16 @@ function createImageCompare(node) {
         setSplitFromPointer(event);
     }, { signal });
     stage.addEventListener("pointermove", (event) => {
+        if (panDrag) {
+            const dx = event.clientX - panDrag.lastX;
+            const dy = event.clientY - panDrag.lastY;
+            panDrag.lastX = event.clientX;
+            panDrag.lastY = event.clientY;
+            zoomCenterX -= dx / panDrag.spanX;
+            zoomCenterY -= dy / panDrag.spanY;
+            applyZoom();
+            return;
+        }
         if (!isSplittable()) return;
         if (isOverControl(event.clientX, event.clientY)) return;
         setSplitFromPointer(event);
@@ -1017,6 +1325,10 @@ function createImageCompare(node) {
     const endSplitDrag = () => {
         stage.classList.remove("is-dragging");
         lockIdle(false);
+        // 平移与分割拖拽共用同一组 pointerup 出口
+        endPan();
+        // 松手后标签再停留一小段，让人看清此刻左右各是哪张图
+        if (stage.classList.contains("is-labeling")) showLabels(LABEL_DRAG_TAIL_MS);
     };
     stage.addEventListener("pointerup", endSplitDrag, { signal });
     stage.addEventListener("pointercancel", endSplitDrag, { signal });
@@ -1091,6 +1403,7 @@ function createImageCompare(node) {
             "nodes.imageCompare.incomplete",
             "Connect an image to the other side",
         );
+        refreshLabelText();
     };
     node.__wosaiCompareRefreshUpstream = () => {
         void refreshFromUpstream();
@@ -1121,6 +1434,8 @@ function createImageCompare(node) {
         // 订阅闭包持有 stage / root，不清会阻止整棵子树被回收
         if (idleTimer) clearTimeout(idleTimer);
         idleTimer = 0;
+        stopLabelTimer();
+        zoomObserver?.disconnect();
         // 执行事件监听同理：闭包持有 root，漏摘会让被删掉的节点一直留着
         api.removeEventListener("executed", onUpstreamExecuted);
         root.remove();

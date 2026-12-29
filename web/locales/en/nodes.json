@@ -456,7 +456,10 @@
     "views": "Comparison view",
     "viewSlide": "Slide",
     "viewSide": "Side by side",
-    "viewStack": "Stacked"
+    "viewStack": "Stacked",
+    "sideA": "Image A",
+    "sideB": "Image B",
+    "resetZoom": "Reset zoom"
   },
   "getWidget": {
     "all": "All widgets",

@@ -146,37 +146,36 @@
   background: var(--ws-surface-3);
 }
 
-.wosai-image-compare-stage > img,
-.wosai-image-compare-top,
-.wosai-image-compare-top img {
+/* 两个图层各自放进静态裁剪窗（.wosai-image-compare-base / -top）：窗口本身不参与
+   缩放，放大后的图片由外层裁掉，既不会溢进相邻面板，裁剪也不会被 img 的
+   transform 一起带走（裁剪必须发生在未变换的外层）。 */
+.wosai-image-compare-base,
+.wosai-image-compare-top {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.wosai-image-compare-base > img,
+.wosai-image-compare-top > img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: contain;
   -webkit-user-drag: none;
-  user-select: none;
-  transition: opacity var(--ws-transition);
-}
-
-/* 舞台不再裁剪，图像须自带圆角，避免四角方边溢出圆角轮廓 */
-.wosai-image-compare-stage > img {
-  border-radius: inherit;
-}
-
-.wosai-image-compare-stage > img,
-.wosai-image-compare-top img {
   user-drag: none;
+  user-select: none;
   pointer-events: none;
+  /* 缩放由 JS 写 translate + scale（见 media-preview.js::zoomImageOffset），
+     原点固定左上角，换算公式才成立；只在 side 放大时有值，其余时刻为空 */
+  transform-origin: 0 0;
+  transition: opacity var(--ws-transition);
 }
 
 .wosai-image-compare-stage img:not([src]) {
   display: none;
-}
-
-.wosai-image-compare-top {
-  overflow: hidden;
-  border-radius: 0;
 }
 
 .wosai-image-compare-line {
@@ -216,11 +215,109 @@
   cursor: ew-resize;
 }
 
+/* ── 滑动标签：滑分割线时在两侧短暂标出「图片 A / 图片 B」──────────────
+   容器常驻、用 opacity 切换显隐（不碰布局高度）；标签默认隐藏，仅
+   stage.is-labeling 且滑动视图可见。水平位置读同一个 --wosai-compare-split，
+   与分割线严格共线，无需每帧 JS 定位。 */
+.wosai-image-compare-labels {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: none;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--ws-transition);
+}
+
+.wosai-image-compare-stage.is-labeling .wosai-image-compare-labels {
+  opacity: 1;
+}
+
+.wosai-image-compare-stage.is-view-slide .wosai-image-compare-labels {
+  display: block;
+}
+
+.wosai-image-compare-label {
+  position: absolute;
+  top: var(--ws-gap-sm);
+  left: var(--wosai-compare-split, 50%);
+  box-sizing: border-box;
+  padding: var(--ws-gap-xs) var(--ws-gap-sm);
+  border: var(--ws-glass-border);
+  border-radius: var(--ws-radius-pill);
+  background: var(--ws-glass-bg);
+  backdrop-filter: var(--ws-glass-blur-sm);
+  -webkit-backdrop-filter: var(--ws-glass-blur-sm);
+  color: var(--ws-text);
+  font: 600 var(--ws-text-xs) / 1 var(--ws-font-family);
+  white-space: nowrap;
+  transition: opacity var(--ws-transition);
+}
+
+.wosai-image-compare-label.is-left {
+  transform: translateX(calc(-100% - var(--ws-compare-label-gap)));
+}
+
+.wosai-image-compare-label.is-right {
+  transform: translateX(var(--ws-compare-label-gap));
+}
+
+/* 分割线贴到舞台边缘时该侧标签会被裁掉，由 JS 按实测宽度挂 is-out 隐藏 */
+.wosai-image-compare-label.is-out {
+  opacity: 0;
+}
+
+/* ── 双栏缩放：放大后右上角出现倍率徽标，点击复位；按住画面拖动平移 ────── */
+.wosai-image-compare-zoom {
+  position: absolute;
+  top: var(--ws-gap-sm);
+  right: var(--ws-gap-sm);
+  z-index: 3;
+  display: none;
+  align-items: center;
+  box-sizing: border-box;
+  height: var(--ws-compare-view-size);
+  padding: 0 var(--ws-gap-sm);
+  border: var(--ws-glass-border);
+  border-radius: var(--ws-radius-pill);
+  background: var(--ws-glass-bg);
+  backdrop-filter: var(--ws-glass-blur-sm);
+  -webkit-backdrop-filter: var(--ws-glass-blur-sm);
+  color: var(--ws-text);
+  font: 600 var(--ws-text-xs) / 1 var(--ws-font-family);
+  cursor: pointer;
+  transition:
+    border-color var(--ws-transition),
+    color var(--ws-transition);
+}
+
+.wosai-image-compare-stage.is-zoomed .wosai-image-compare-zoom {
+  display: inline-flex;
+}
+
+.wosai-image-compare-zoom:hover {
+  border-color: var(--ws-border-strong);
+}
+
+.wosai-image-compare-zoom:focus-visible {
+  outline: none;
+  box-shadow: var(--ws-input-focus-ring);
+}
+
+/* 放大后的左右并排：拖动光标提示可平移（只有放大时才有平移；未放大不出现） */
+.wosai-image-compare-stage.is-view-side.is-zoomed {
+  cursor: grab;
+}
+
+.wosai-image-compare-stage.is-view-side.is-panning {
+  cursor: grabbing;
+}
+
 /* 交换 / 切换视图时把图像整体压暗，掩盖图层换位的瞬时跳变 */
-.wosai-image-compare-stage.is-swapping > img,
-.wosai-image-compare-stage.is-swapping .wosai-image-compare-top,
-.wosai-image-compare-stage.is-switching > img,
-.wosai-image-compare-stage.is-switching .wosai-image-compare-top {
+.wosai-image-compare-stage.is-swapping .wosai-image-compare-base > img,
+.wosai-image-compare-stage.is-swapping .wosai-image-compare-top > img,
+.wosai-image-compare-stage.is-switching .wosai-image-compare-base > img,
+.wosai-image-compare-stage.is-switching .wosai-image-compare-top > img {
   opacity: 0.35;
 }
 
@@ -228,13 +325,13 @@
    舞台宽高比由 JS 按「半幅还原原图比例」算出（见 shared/media-preview.js 的
    stageAspectRatio），因此每半幅的宽高比恰好等于素材原比例，零留白。
    这里只负责把两个图层各自放进半幅并补上外侧圆角。 */
-/* 两个图层共享 .wosai-image-compare-stage > img / .wosai-image-compare-top 的
+/* 两个图层共享 .wosai-image-compare-base / .wosai-image-compare-top 的
    `inset: 0 + width/height: 100%`，切半时必须同时改写主轴尺寸，
    否则 left/top 偏移与 100% 尺寸叠加会把面板推出舞台边界。 */
 /* 双拼下 A（上层）占左半、B（底层）占右半：与滑动视图「左端是 A」同向，
    也与底部恒为左 A / 右 B 的角标一致——照字面让底层占左半会出现
    「左半幅写着 A 却显示 B 图」 */
-.wosai-image-compare-stage.is-view-side > img {
+.wosai-image-compare-stage.is-view-side > .wosai-image-compare-base {
   left: 50%;
   width: 50%;
   border-radius: 0;
@@ -246,7 +343,7 @@
   border-radius: 0;
 }
 
-.wosai-image-compare-stage.is-view-stack > img {
+.wosai-image-compare-stage.is-view-stack > .wosai-image-compare-base {
   top: 50%;
   height: 50%;
   border-radius: 0;
@@ -476,8 +573,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wosai-image-compare-stage > img,
-  .wosai-image-compare-top,
+  .wosai-image-compare-base > img,
+  .wosai-image-compare-top > img,
+  .wosai-image-compare-labels,
+  .wosai-image-compare-label,
   .wosai-image-compare-bottom,
   .wosai-image-compare-views,
   .wosai-image-compare-swap {

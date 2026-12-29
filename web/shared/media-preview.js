@@ -183,3 +183,112 @@ export function collectDownstreamTargets(
     }
     return order;
 }
+
+// ── 双栏同步缩放（side 视图滚轮放大）─────────────────────────────────
+// 两栏共用「倍率 + 归一化视图中心」：中心 (cx, cy) 指的是此刻停在各自面板
+// 几何中心的图片内容坐标（0–1）。两栏同倍率、同一中心 ⇒ 看到的永远是同一
+// 相对细节；即使两图比例不同，也按各自内容坐标系对齐，而不是按面板像素对齐。
+
+/** 滚轮缩放上限：超过 6× 之后细节提升有限，且两栏同步放大会放大抖动。 */
+export const COMPARE_ZOOM_MAX = 6;
+const ZOOM_WHEEL_FACTOR = 0.0015;
+
+/**
+ * 图片以 object-fit: contain 放进矩形盒后的实际内容矩形（相对该盒左上角）。
+ * 宽高比非法或盒子为 0 时退化成整盒。
+ */
+export function containRect(aspect, boxW, boxH) {
+    const w = Number(boxW) > 0 ? Number(boxW) : 0;
+    const h = Number(boxH) > 0 ? Number(boxH) : 0;
+    const ratio = Number(aspect);
+    if (w <= 0 || h <= 0) return { x: 0, y: 0, w: 0, h: 0 };
+    if (!Number.isFinite(ratio) || ratio <= 0) return { x: 0, y: 0, w, h };
+    if (w / h > ratio) {
+        const cw = h * ratio;
+        return { x: (w - cw) / 2, y: 0, w: cw, h };
+    }
+    const ch = w / ratio;
+    return { x: 0, y: (h - ch) / 2, w, h: ch };
+}
+
+/**
+ * 滚轮增量 → 下一档缩放倍率：指数步进对触控板小步长与鼠标整格滚轮都平滑，
+ * 夹在 [1, maxScale]（1 = 适配面板，不允许缩到比原适配还小）。
+ */
+export function zoomScaleStep(scale, deltaY, maxScale = COMPARE_ZOOM_MAX) {
+    const current = Number(scale) > 0 ? Number(scale) : 1;
+    const delta = Number(deltaY) || 0;
+    const cap = Number(maxScale) > 1 ? Number(maxScale) : COMPARE_ZOOM_MAX;
+    const next = current * Math.exp(-delta * ZOOM_WHEEL_FACTOR);
+    return Math.min(cap, Math.max(1, next));
+}
+
+/**
+ * 光标下的内容点保持不动时的新视图中心。
+ * @param center 当前中心（内容归一化坐标）
+ * @param pointerOffset 光标相对面板中心的像素偏移（面板局部坐标）
+ * @param displaySpan 当前缩放下内容在该轴上的显示尺寸（px）
+ * @param ratio 倍率变化比 next / current
+ */
+export function zoomNextCenter(center, pointerOffset, displaySpan, ratio) {
+    const c = Number.isFinite(Number(center)) ? Number(center) : 0.5;
+    const span = Number(displaySpan) > 0 ? Number(displaySpan) : 0;
+    const r = Number(ratio) > 0 ? Number(ratio) : 1;
+    const offset = Number(pointerOffset) || 0;
+    if (span <= 0) return Math.min(1, Math.max(0, c));
+    const next = c + (offset / span) * (1 - 1 / r);
+    return Math.min(1, Math.max(0, next));
+}
+
+/**
+ * 视图中心在多栏下共同允许的取值区间（交集）。
+ * 内容完整装得进面板（span <= view）时该栏只能居中 0.5；溢出时才允许平移，
+ * 且中心不能移到把内容边暴露成留白的位置。
+ * @param entries Array<{span:number, view:number}>
+ * @returns {[number, number]}
+ */
+export function zoomCenterBounds(entries) {
+    let lo = 0;
+    let hi = 1;
+    for (const entry of entries ?? []) {
+        const span = Number(entry?.span) || 0;
+        const view = Number(entry?.view) || 0;
+        if (span <= 0 || view <= 0 || span <= view) {
+            lo = Math.max(lo, 0.5);
+            hi = Math.min(hi, 0.5);
+            continue;
+        }
+        const margin = view / (2 * span);
+        lo = Math.max(lo, margin);
+        hi = Math.min(hi, 1 - margin);
+    }
+    if (lo > hi) {
+        const mid = (lo + hi) / 2;
+        return [mid, mid];
+    }
+    return [lo, hi];
+}
+
+/**
+ * 把「倍率 + 视图中心」换算成 img 的 CSS 平移量（transform-origin 固定在 0 0，
+ * 变换为 translate(x, y) scale(k)）。
+ *
+ * 推导：内容点 u 应落在面板中心 + (u - cx) * rect.w * k；img 盒内点 p 变换后
+ * 位于 k * p + x ⇒ 取 p = rect.x + u * rect.w 得 x = viewW / 2 - k * (rect.x + cx * rect.w)。
+ * k = 1、cx = 0.5 时 x = 0（contain 居中的默认外观），故未缩放时无需写样式。
+ */
+export function zoomImageOffset({ scale, centerX, centerY, rect, viewWidth, viewHeight }) {
+    const k = Number(scale) > 0 ? Number(scale) : 1;
+    const cx = Number.isFinite(Number(centerX)) ? Number(centerX) : 0.5;
+    const cy = Number.isFinite(Number(centerY)) ? Number(centerY) : 0.5;
+    const rx = Number(rect?.x) || 0;
+    const ry = Number(rect?.y) || 0;
+    const rw = Number(rect?.w) || 0;
+    const rh = Number(rect?.h) || 0;
+    const vw = Number(viewWidth) || 0;
+    const vh = Number(viewHeight) || 0;
+    return {
+        x: vw / 2 - k * (rx + cx * rw),
+        y: vh / 2 - k * (ry + cy * rh),
+    };
+}

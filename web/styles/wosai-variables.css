@@ -593,6 +593,8 @@
   /* 对比视图切换分段控件的按钮与图标尺寸 */
   --ws-compare-view-size: 24px;
   --ws-compare-view-icon-size: 14px;
+  /* 滑动标签与分割线之间的间隙（左右两枚共用） */
+  --ws-compare-label-gap: 6px;
   --ws-get-widget-node-min-width: 300px;
   --ws-get-widget-node-min-height: 132px;
   --ws-get-widget-control-height: 92px;
