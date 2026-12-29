@@ -54,7 +54,21 @@ export function ghostWidget(w) {
     w.margin_top = 0;
     w.size = [0, 0];
     w.computeLayoutSize = () => ({ minHeight: 0, maxHeight: 0, height: 0, minWidth: 0 });
-    if (w.options !== false) w.options = { serialize: true };
+    // 保留原 options 对象：新版前端把多行 STRING 渲染成 DOMWidgetImpl，
+    // 其 value getter/setter 依赖 options.getValue/options.setValue 闭包；
+    // 整体替换成 { serialize: true } 会让写入静默丢失（值恒为空）。
+    const options = w.options;
+    if (options && typeof options === "object") {
+        if (options.serialize !== true) {
+            try {
+                options.serialize = true;
+            } catch {
+                w.options = { serialize: true };
+            }
+        }
+    } else if (options !== false) {
+        w.options = { serialize: true };
+    }
 }
 
 /**

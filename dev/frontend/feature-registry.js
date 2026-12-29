@@ -28,6 +28,52 @@ export const FEATURE_REGISTRY = Object.freeze([
         persistence: ["workflow"], compatibility: ["classic", "nodes2"], status: "active",
     },
     {
+        id: "batch-image-load", name: "Batch Image Load", category: FEATURE_CATEGORIES.workflowNodes,
+        kind: "node", entry: ["nodes/batch_image_load.py", "web/batch-image-load.js"], surfaces: ["node"],
+        persistence: ["workflow", "server"], compatibility: ["classic", "nodes2"], status: "active",
+    },
+    {
+        id: "model-browser", name: "Model Browser", category: FEATURE_CATEGORIES.workflowNodes,
+        kind: "node", entry: ["nodes/model_browser.py", "web/model-browser.js"], surfaces: ["node", "context-menu"],
+        persistence: ["workflow", "server"], compatibility: ["classic", "nodes2"], status: "active",
+    },
+    {
+        id: "interactive-edit", name: "Interactive Edit", category: FEATURE_CATEGORIES.workflowNodes,
+        kind: "node", entry: [
+            "nodes/interactive_crop.py", "nodes/brush_mask.py", "nodes/bbox_bridge.py", "web/interactive-edit.js",
+        ],
+        surfaces: ["node"], persistence: ["workflow", "server"], compatibility: ["classic", "nodes2"], status: "active",
+    },
+    {
+        id: "prompt-batch", name: "Prompt Batch", category: FEATURE_CATEGORIES.workflowNodes,
+        kind: "node", entry: [
+            "nodes/text_box.py", "nodes/text_list.py", "nodes/split_lines.py",
+            "nodes/prompt_template.py", "nodes/prompt_batch.py", "web/prompt-batch.js",
+        ],
+        surfaces: ["node"], persistence: ["workflow"], compatibility: ["classic", "nodes2"], status: "active",
+    },
+    {
+        id: "video-upload", name: "Video Upload", category: FEATURE_CATEGORIES.workflowNodes,
+        kind: "node", entry: ["nodes/video_upload.py", "wosai_core/video_upload.py", "web/video-upload.js"],
+        surfaces: ["node"], persistence: ["workflow", "server"], compatibility: ["classic", "nodes2"], status: "active",
+    },
+    {
+        id: "seed-vault", name: "Seed Vault", category: FEATURE_CATEGORIES.workflowNodes,
+        kind: "node", entry: ["nodes/seed_vault.py", "wosai_core/seed_vault.py", "web/seed-vault.js"],
+        surfaces: ["node"], persistence: ["workflow"], compatibility: ["classic", "nodes2"], status: "active",
+    },
+    {
+        id: "omni-slider-2d", name: "OmniSlider 2D", category: FEATURE_CATEGORIES.workflowNodes,
+        kind: "node", entry: ["nodes/omni_slider_2d.py", "wosai_core/slider_2d.py", "web/omni-slider-2d.js"],
+        surfaces: ["node"], persistence: ["workflow"], compatibility: ["classic", "nodes2"], status: "active",
+    },
+    {
+        id: "directional-reroute", name: "Directional Reroute", category: FEATURE_CATEGORIES.workflowNodes,
+        kind: "node", entry: ["nodes/reroute.py", "web/reroute.js"],
+        surfaces: ["node", "context-menu"], persistence: ["workflow"],
+        compatibility: ["classic", "nodes2"], status: "active",
+    },
+    {
         id: "omni-slider", name: "OmniSlider", category: FEATURE_CATEGORIES.workflowNodes,
         kind: "node", entry: ["nodes/omni_slider.py", "web/omni-slider.js"], surfaces: ["node"],
         persistence: ["workflow"], compatibility: ["classic", "nodes2"], status: "active",

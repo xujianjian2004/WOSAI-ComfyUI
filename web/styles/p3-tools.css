@@ -1,0 +1,107 @@
+.wosai-seed,
+.wosai-s2d {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  gap: var(--ws-gap-xs);
+  padding: var(--ws-gap-sm);
+  color: var(--ws-text);
+  font: 500 var(--ws-text-sm)/1.2 var(--ws-font-family);
+}
+
+.wosai-seed-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--ws-gap-xs);
+}
+
+.wosai-seed-toolbar button,
+.wosai-seed-chip,
+.wosai-s2d-toggle {
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius-sm);
+  padding: 0 var(--ws-gap-sm);
+  background: var(--ws-surface-2);
+  color: var(--ws-text-secondary);
+  font: 600 var(--ws-text-xs)/1.8 var(--ws-font-family);
+  cursor: pointer;
+  transition: border-color var(--ws-transition), color var(--ws-transition);
+}
+
+.wosai-seed-toolbar button:hover,
+.wosai-seed-chip:hover,
+.wosai-s2d-toggle:hover {
+  border-color: var(--ws-accent);
+  color: var(--ws-text);
+}
+
+.wosai-seed-history {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-wrap: wrap;
+  align-content: start;
+  gap: var(--ws-gap-xs);
+  overflow-y: auto;
+}
+
+.wosai-s2d-readout {
+  flex: 0 0 auto;
+  color: var(--ws-text-secondary);
+  font: 600 var(--ws-text-xs)/1.2 var(--ws-font-family);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wosai-s2d-pad {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-surface-2);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.wosai-s2d-knob {
+  position: absolute;
+  width: var(--ws-gap-lg);
+  height: var(--ws-gap-lg);
+  border: var(--ws-border-width-thin) solid var(--ws-accent);
+  border-radius: 50%;
+  background: var(--ws-accent);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.wosai-s2d-toggle {
+  flex: 0 0 auto;
+  align-self: flex-start;
+}
+
+.wosai-s2d-config {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ws-gap-xs);
+}
+
+.wosai-s2d:not(.is-expanded) .wosai-s2d-config {
+  display: none;
+}
+
+.wosai-s2d-field input {
+  box-sizing: border-box;
+  width: 100%;
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius-sm);
+  padding: 0 var(--ws-gap-xs);
+  background: var(--ws-surface-2);
+  color: var(--ws-text);
+  font: 400 var(--ws-text-xs)/1.8 var(--ws-font-family);
+}

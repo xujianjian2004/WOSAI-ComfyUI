@@ -467,5 +467,55 @@
     "selector": "目标控件",
     "includeName": "包含名称",
     "includeExtension": "保留扩展名"
+  },
+  "batchImageLoad": {
+    "select": "选择图片",
+    "clear": "清空",
+    "count": "已加载"
+  },
+  "modelBrowser": {
+    "title": "模型浏览器",
+    "close": "关闭",
+    "search": "搜索模型",
+    "nsfw": "显示 NSFW",
+    "pick": "选择",
+    "notes": "备注",
+    "all": "全部",
+    "saveNotes": "保存备注",
+    "saved": "已保存",
+    "saveFailed": "保存失败",
+    "browse": "浏览",
+    "menu": "WOSAI 浏览模型"
+  },
+  "interactiveEdit": {
+    "cropTitle": "裁剪与扩图",
+    "cropHint": "拖动绘制选区，框外区域用于扩图",
+    "confirm": "确认",
+    "cancel": "取消",
+    "clear": "清空"
+  },
+  "promptBatch": {
+    "count": "提示词数",
+    "hint": "每行一条提示词"
+  },
+  "videoUpload": {
+    "select": "选择 / 拖入视频",
+    "unsupported": "不支持的视频格式",
+    "uploading": "上传中...",
+    "failed": "上传失败"
+  },
+  "seedVault": {
+    "random": "随机",
+    "prev": "-1",
+    "next": "+1",
+    "queue": "入队"
+  },
+  "omniSlider2D": {
+    "settings": "范围设置",
+    "x": "X",
+    "y": "Y"
+  },
+  "reroute": {
+    "directions": "端口方向"
   }
 }

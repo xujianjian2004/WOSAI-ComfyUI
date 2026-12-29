@@ -1,0 +1,185 @@
+.wosai-mb-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ws-overlay-bg);
+  font: 400 var(--ws-text-base)/1.4 var(--ws-font-family);
+  color: var(--ws-text);
+}
+
+.wosai-mb-panel {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(90vw, 64em);
+  max-height: 86vh;
+  gap: var(--ws-gap-sm);
+  padding: var(--ws-panel-padding);
+  border: var(--ws-border-width) solid var(--ws-border);
+  border-radius: var(--ws-panel-radius);
+  background: var(--ws-surface);
+  box-shadow: var(--ws-shadow-panel);
+  overflow: hidden;
+}
+
+.wosai-mb-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ws-gap);
+  font-size: var(--ws-text-lg);
+}
+
+.wosai-mb-header button,
+.wosai-mb-actions button,
+.wosai-mb-notes button,
+.wosai-mb-trigger {
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius-sm);
+  padding: var(--ws-gap-2xs) var(--ws-gap-sm);
+  background: var(--ws-surface-2);
+  color: var(--ws-text-secondary);
+  font: 600 var(--ws-text-sm)/1 var(--ws-font-family);
+  cursor: pointer;
+}
+
+.wosai-mb-header button:hover,
+.wosai-mb-actions button:hover,
+.wosai-mb-notes button:hover,
+.wosai-mb-trigger:hover {
+  border-color: var(--ws-accent);
+  color: var(--ws-text);
+}
+
+.wosai-mb-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ws-gap-sm);
+  align-items: center;
+}
+
+.wosai-mb-filters input[type="search"],
+.wosai-mb-filters select {
+  flex: 1 1 10em;
+  min-width: 0;
+  height: var(--ws-btn-h-sm);
+  box-sizing: border-box;
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius-sm);
+  padding: 0 var(--ws-gap-sm);
+  background: var(--ws-surface-2);
+  color: var(--ws-text);
+  font: 400 var(--ws-text-sm)/1 var(--ws-font-family);
+}
+
+.wosai-mb-filters label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ws-gap-xs);
+  color: var(--ws-text-secondary);
+  font-size: var(--ws-text-sm);
+  white-space: nowrap;
+}
+
+.wosai-mb-grid {
+  display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
+  align-content: start;
+  grid-template-columns: repeat(auto-fill, minmax(10em, 1fr));
+  gap: var(--ws-gap-sm);
+  overflow-y: auto;
+}
+
+.wosai-mb-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius);
+  background: var(--ws-surface-2);
+  overflow: hidden;
+}
+
+.wosai-mb-cover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  background: var(--ws-surface-3);
+  overflow: hidden;
+}
+
+.wosai-mb-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.wosai-mb-info {
+  padding: var(--ws-gap-xs) var(--ws-gap-sm);
+  min-width: 0;
+}
+
+.wosai-mb-name {
+  color: var(--ws-text);
+  font-size: var(--ws-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.wosai-mb-meta {
+  color: var(--ws-text-muted);
+  font-size: var(--ws-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.wosai-mb-actions {
+  display: flex;
+  gap: var(--ws-gap-xs);
+  padding: var(--ws-gap-xs) var(--ws-gap-sm) var(--ws-gap-sm);
+}
+
+.wosai-mb-actions button {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wosai-mb-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ws-gap-xs);
+  border-top: var(--ws-border-width-thin) solid var(--ws-border);
+  padding-top: var(--ws-gap-sm);
+}
+
+.wosai-mb-notes textarea {
+  box-sizing: border-box;
+  min-height: 6em;
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius-sm);
+  padding: var(--ws-gap-sm);
+  background: var(--ws-surface-2);
+  color: var(--ws-text);
+  font: 400 var(--ws-text-sm)/1.4 var(--ws-font-family);
+  resize: vertical;
+}
+
+.wosai-mb-notes button,
+.wosai-mb-notes span {
+  align-self: flex-start;
+}
+
+.wosai-mb-notes span {
+  color: var(--ws-text-muted);
+  font-size: var(--ws-text-xs);
+}

@@ -1,6 +1,6 @@
 {
   "name": "WOSAI-ComfyUI",
-  "version": "2.1.17",
+  "version": "2.1.18",
   "description": "WOSAI-ComfyUI：可视化节点美化增强工具",
   "author": "穿山阅海",
   "license": "MIT",
@@ -34,7 +34,15 @@
     "web/size-select.js?v=13",
     "web/preset-prompt.js?v=16",
     "web/reset-defaults.js?v=3",
-    "web/device-info.js?v=21"
+    "web/device-info.js?v=21",
+    "web/batch-image-load.js?v=1",
+    "web/model-browser.js?v=1",
+    "web/interactive-edit.js?v=1",
+    "web/prompt-batch.js?v=1",
+    "web/video-upload.js?v=1",
+    "web/seed-vault.js?v=1",
+    "web/omni-slider-2d.js?v=1",
+    "web/reroute.js?v=1"
   ],
   "css": [
     "web/styles/wosai-variables.css?v=39",
@@ -51,7 +59,13 @@
     "web/styles/selector.css?v=5",
     "web/styles/media-tools.css?v=24",
     "web/styles/preset-prompt.css?v=52",
-    "web/styles/device-info.css?v=13"
+    "web/styles/device-info.css?v=13",
+    "web/styles/batch-image-load.css?v=1",
+    "web/styles/model-browser.css?v=1",
+    "web/styles/interactive-edit.css?v=1",
+    "web/styles/prompt-batch.css?v=1",
+    "web/styles/video-upload.css?v=1",
+    "web/styles/p3-tools.css?v=1"
   ],
   "tags": [
     "canvas",

@@ -47,6 +47,27 @@ try:
 except Exception as e:
     print(f"[WOSAI-ComfyUI] device info API unavailable: {e}")
 
+# Model browser API (``/wosai/models``, ``/wosai/model_preview``, ``/wosai/model_notes``).
+try:
+    from .wosai_core.model_browser import setup_routes as _setup_model_browser
+    _setup_model_browser()
+except Exception as e:
+    print(f"[WOSAI-ComfyUI] model browser API unavailable: {e}")
+
+# Interactive session API (``/wosai/interactive_session``).
+try:
+    from .wosai_core.interactive_session import setup_routes as _setup_interactive_session
+    _setup_interactive_session()
+except Exception as e:
+    print(f"[WOSAI-ComfyUI] interactive session API unavailable: {e}")
+
+# Video upload API (``/wosai/video_upload``).
+try:
+    from .wosai_core.video_upload import setup_routes as _setup_video_upload
+    _setup_video_upload()
+except Exception as e:
+    print(f"[WOSAI-ComfyUI] video upload API unavailable: {e}")
+
 # ── CanvasNote 已迁出为独立插件（ComfyUI-Title-Memo），不再内置于 WOSAI。
 #    SizeSelect 保留 V1 / Nodes 2.0 V3 双实现；OmniSlider 仍为 V1，
 #    因其 hidden-widget 序列化依赖 V1 INPUT_TYPES。

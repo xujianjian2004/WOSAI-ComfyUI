@@ -174,5 +174,232 @@
       "prompt_cn": { "name": "中文提示词" },
       "prompt_en": { "name": "英文提示词" }
     }
+  },
+  "WOSAI_BatchImageLoad": {
+    "display_name": "批量加载图像",
+    "category": "🟠 WOSAI Studio / 图像",
+    "description": "批量上传并加载多张图像，统一尺寸对齐并输出填充遮罩",
+    "inputs": {
+      "images_json": { "name": "图片列表", "tooltip": "由节点界面维护的上传图片清单" },
+      "selected_index": { "name": "单张序号", "tooltip": "单张图像输出的下标，-1 表示最后一张" },
+      "batch_start": { "name": "批次起点", "tooltip": "批次输出起始下标，-1 表示仅输出单张" },
+      "batch_end": { "name": "批次终点", "tooltip": "批次输出结束下标，-1 表示直到末尾" },
+      "align_mode": { "name": "对齐方式", "tooltip": "按首张、最大或最小尺寸统一对齐" },
+      "pad_color": { "name": "填充颜色", "tooltip": "对齐补边颜色，支持十六进制色值" }
+    },
+    "outputs": {
+      "images": { "name": "图像批次" },
+      "masks": { "name": "批次遮罩" },
+      "image": { "name": "单张图像" },
+      "mask": { "name": "单张遮罩" },
+      "filenames": { "name": "文件名" }
+    }
+  },
+  "WOSAI_ModelBrowser": {
+    "display_name": "模型浏览器",
+    "category": "🟠 WOSAI Studio / 模型",
+    "description": "可视化浏览本地模型，显示封面与元数据并支持备注",
+    "inputs": {
+      "model_type": { "name": "模型类型", "tooltip": "选择要浏览的模型目录" },
+      "selected_model": { "name": "已选模型", "tooltip": "从可视化浏览器中挑选的模型文件名" }
+    },
+    "outputs": {
+      "model_name": { "name": "模型名称" }
+    }
+  },
+  "WOSAI_InteractiveCrop": {
+    "display_name": "交互裁剪扩图",
+    "category": "🟠 WOSAI Studio / 图像",
+    "description": "在画布上拖框裁剪或向外扩展，支持参数复用与填充色",
+    "inputs": {
+      "image": { "name": "图像" },
+      "mode": { "name": "模式", "tooltip": "自动、每次交互或复用上次参数" },
+      "crop_json": { "name": "裁剪参数", "tooltip": "由交互界面维护的裁剪框序列化参数" },
+      "pad_color": { "name": "填充颜色", "tooltip": "扩图空白区域填充色" }
+    },
+    "outputs": {
+      "image": { "name": "图像" },
+      "mask": { "name": "遮罩" },
+      "crop_params": { "name": "裁剪参数" }
+    }
+  },
+  "WOSAI_BrushMask": {
+    "display_name": "画笔蒙版",
+    "category": "🟠 WOSAI Studio / 图像",
+    "description": "在节点内直接绘制笔迹并生成蒙版，无需打开外部编辑器",
+    "inputs": {
+      "image": { "name": "图像" },
+      "strokes_json": { "name": "笔迹数据", "tooltip": "归一化笔迹坐标序列化" },
+      "brush_size": { "name": "笔刷大小", "tooltip": "笔刷直径" }
+    },
+    "outputs": {
+      "image": { "name": "图像" },
+      "mask": { "name": "遮罩" }
+    }
+  },
+  "WOSAI_BBoxBridge": {
+    "display_name": "框选桥接",
+    "category": "🟠 WOSAI Studio / 图像",
+    "description": "将点框编辑器的归一化框转换为裁剪图像与遮罩",
+    "inputs": {
+      "image": { "name": "图像" },
+      "bboxes": { "name": "框列表", "tooltip": "来自点框编辑器的归一化坐标框" },
+      "box_index": { "name": "框序号", "tooltip": "-1 表示合并全部框" },
+      "padding": { "name": "外扩像素", "tooltip": "在裁剪框四周增加的留白" },
+      "pad_color": { "name": "填充颜色", "tooltip": "外扩留白填充色" }
+    },
+    "outputs": {
+      "image": { "name": "图像" },
+      "mask": { "name": "遮罩" },
+      "bbox_json": { "name": "框参数" }
+    }
+  },
+  "WOSAI_TextBox": {
+    "display_name": "文本框",
+    "category": "🟠 WOSAI Studio / 提示词",
+    "description": "输出多行文本内容，按内容指纹参与缓存",
+    "inputs": {
+      "text": { "name": "文本", "tooltip": "多行文本内容" }
+    },
+    "outputs": {
+      "text": { "name": "文本" }
+    }
+  },
+  "WOSAI_TextList": {
+    "display_name": "文本合并",
+    "category": "🟠 WOSAI Studio / 提示词",
+    "description": "把最多四路文本输入合并为一个文本列表",
+    "inputs": {
+      "text1": { "name": "文本 1" },
+      "text2": { "name": "文本 2" },
+      "text3": { "name": "文本 3" },
+      "text4": { "name": "文本 4" }
+    },
+    "outputs": {
+      "texts": { "name": "文本列表" }
+    }
+  },
+  "WOSAI_SplitLines": {
+    "display_name": "按行拆分",
+    "category": "🟠 WOSAI Studio / 提示词",
+    "description": "把多行文本拆分为文本列表，支持转义换行与 HTML 换行",
+    "inputs": {
+      "text": { "name": "文本" },
+      "ignore_empty": { "name": "忽略空行" },
+      "trim": { "name": "去除首尾空白" },
+      "split_escaped_newline": { "name": "拆分转义换行" },
+      "split_html_br": { "name": "拆分 HTML 换行" }
+    },
+    "outputs": {
+      "texts": { "name": "文本列表" }
+    }
+  },
+  "WOSAI_PromptTemplate": {
+    "display_name": "提示词模板",
+    "category": "🟠 WOSAI Studio / 提示词",
+    "description": "用 @1 至 @8 占位符拼接提示词，支持有限层嵌套",
+    "inputs": {
+      "template": { "name": "模板", "tooltip": "使用 @1 至 @8 引用文本插槽" },
+      "text1": { "name": "文本 1" },
+      "text2": { "name": "文本 2" },
+      "text3": { "name": "文本 3" },
+      "text4": { "name": "文本 4" },
+      "text5": { "name": "文本 5" },
+      "text6": { "name": "文本 6" },
+      "text7": { "name": "文本 7" },
+      "text8": { "name": "文本 8" }
+    },
+    "outputs": {
+      "text": { "name": "文本" }
+    }
+  },
+  "WOSAI_PromptBatch": {
+    "display_name": "提示词队列",
+    "category": "🟠 WOSAI Studio / 提示词",
+    "description": "按序号取一条提示词，可开启运行后自动递增序号",
+    "inputs": {
+      "prompts_json": { "name": "队列数据" },
+      "index": { "name": "序号" },
+      "auto_increment": { "name": "自动递增", "tooltip": "每次运行后自动切到下一条" },
+      "prompts": { "name": "上游提示词列表" }
+    },
+    "outputs": {
+      "prompt": { "name": "提示词" },
+      "index": { "name": "序号" },
+      "total": { "name": "总数" }
+    }
+  },
+  "WOSAI_VideoUpload": {
+    "display_name": "视频上传",
+    "category": "🟠 WOSAI Studio / 视频",
+    "description": "上传本地视频并输出文件名与解析后的路径",
+    "inputs": {
+      "video": { "name": "视频", "tooltip": "从输入目录选择或拖入上传的视频" }
+    },
+    "outputs": {
+      "video": { "name": "视频路径" },
+      "filename": { "name": "文件名" },
+      "video_path": { "name": "完整路径" }
+    }
+  },
+  "WOSAI_VideoInfo": {
+    "display_name": "视频信息",
+    "category": "🟠 WOSAI Studio / 视频",
+    "description": "读取视频的帧率、帧数、时长与分辨率（OpenCV 可选）",
+    "inputs": {
+      "video": { "name": "视频" }
+    },
+    "outputs": {
+      "fps": { "name": "帧率" },
+      "frame_count": { "name": "帧数" },
+      "duration": { "name": "时长" },
+      "width": { "name": "宽度" },
+      "height": { "name": "高度" }
+    }
+  },
+  "WOSAI_SeedVault": {
+    "display_name": "种子保险箱",
+    "category": "🟠 WOSAI Studio / 工具",
+    "description": "限幅种子控制，支持随机、增减与历史回溯",
+    "inputs": {
+      "seed": { "name": "种子" },
+      "min": { "name": "最小值" },
+      "max": { "name": "最大值" },
+      "mode": { "name": "模式", "tooltip": "手动、递增、递减或随机" }
+    },
+    "outputs": {
+      "seed": { "name": "种子" },
+      "display_seed": { "name": "模式种子" },
+      "range": { "name": "范围" }
+    }
+  },
+  "WOSAI_OmniSlider2D": {
+    "display_name": "二维滑条",
+    "category": "🟠 WOSAI Studio / 工具",
+    "description": "二维拖拽面板，分别输出 INT 或 FLOAT 的 X/Y 数值",
+    "inputs": {
+      "Xi": { "name": "X 整数" },
+      "Xf": { "name": "X 浮点" },
+      "Yi": { "name": "Y 整数" },
+      "Yf": { "name": "Y 浮点" },
+      "isfloatX": { "name": "X 为浮点" },
+      "isfloatY": { "name": "Y 为浮点" },
+      "config": { "name": "面板配置" }
+    },
+    "outputs": {
+      "X": { "name": "X" },
+      "Y": { "name": "Y" }
+    }
+  },
+  "WOSAI_Reroute": {
+    "display_name": "方向重路由",
+    "category": "🟠 WOSAI Studio / 逻辑",
+    "description": "任意类型透传，可在右键菜单切换输入输出端口方向",
+    "inputs": {
+      "input": { "name": "输入" }
+    },
+    "outputs": {
+      "output": { "name": "输出" }
+    }
   }
 }

@@ -1,0 +1,109 @@
+.wosai-ie-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ws-overlay-bg);
+  font: 400 var(--ws-text-base)/1.4 var(--ws-font-family);
+  color: var(--ws-text);
+}
+
+.wosai-ie-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ws-gap-sm);
+  box-sizing: border-box;
+  width: min(90vw, 48em);
+  max-height: 90vh;
+  padding: var(--ws-panel-padding);
+  border: var(--ws-border-width) solid var(--ws-border);
+  border-radius: var(--ws-panel-radius);
+  background: var(--ws-surface);
+  box-shadow: var(--ws-shadow-panel);
+  overflow: auto;
+}
+
+.wosai-ie-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ws-gap);
+  font-size: var(--ws-text-lg);
+}
+
+.wosai-ie-canvas {
+  display: block;
+  width: 100%;
+  max-height: 55vh;
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-surface-3);
+  object-fit: contain;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+/* 节点内画笔画布：保持 1:1 比例并收进节点剩余高度，不能溢出到节点卡片外 */
+.wosai-ie-brush .wosai-ie-canvas {
+  flex: 1 1 auto;
+  align-self: center;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.wosai-ie-hint {
+  color: var(--ws-text-muted);
+  font-size: var(--ws-text-xs);
+}
+
+.wosai-ie-actions,
+.wosai-ie-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--ws-gap-sm);
+}
+
+.wosai-ie-panel button,
+.wosai-ie-brush button {
+  height: var(--ws-btn-h-xs);
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius-sm);
+  padding: 0 var(--ws-gap-sm);
+  background: var(--ws-surface-2);
+  color: var(--ws-text-secondary);
+  font: 600 var(--ws-text-sm)/1 var(--ws-font-family);
+  cursor: pointer;
+}
+
+.wosai-ie-panel button:hover,
+.wosai-ie-brush button:hover {
+  border-color: var(--ws-accent);
+  color: var(--ws-text);
+}
+
+.wosai-ie-brush {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  gap: var(--ws-gap-sm);
+  padding: var(--ws-gap-sm);
+  overflow: hidden;
+}
+
+.wosai-ie-toolbar label {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+}
+
+.wosai-ie-toolbar input[type="range"] {
+  width: 100%;
+  accent-color: var(--ws-accent);
+}

@@ -174,5 +174,232 @@
       "prompt_cn": { "name": "prompt (CN)" },
       "prompt_en": { "name": "prompt (EN)" }
     }
+  },
+  "WOSAI_BatchImageLoad": {
+    "display_name": "Batch Image Load",
+    "category": "🟠 Image",
+    "description": "Upload and load multiple images with aligned batch output and padding masks",
+    "inputs": {
+      "images_json": { "name": "Image list", "tooltip": "Uploaded image descriptors maintained by the node UI" },
+      "selected_index": { "name": "Selected index", "tooltip": "Index of the single image output, -1 for last" },
+      "batch_start": { "name": "Batch start", "tooltip": "Batch slice start, -1 for single image only" },
+      "batch_end": { "name": "Batch end", "tooltip": "Batch slice end, -1 for the last image" },
+      "align_mode": { "name": "Align mode", "tooltip": "Align to first, largest, or smallest size" },
+      "pad_color": { "name": "Pad color", "tooltip": "Hex color used for padded borders" }
+    },
+    "outputs": {
+      "images": { "name": "Images" },
+      "masks": { "name": "Masks" },
+      "image": { "name": "Image" },
+      "mask": { "name": "Mask" },
+      "filenames": { "name": "Filenames" }
+    }
+  },
+  "WOSAI_ModelBrowser": {
+    "display_name": "Model Browser",
+    "category": "🟠 Models",
+    "description": "Browse local models visually with covers, metadata, and notes",
+    "inputs": {
+      "model_type": { "name": "Model type", "tooltip": "Model folder to browse" },
+      "selected_model": { "name": "Selected model", "tooltip": "Model filename chosen in the visual browser" }
+    },
+    "outputs": {
+      "model_name": { "name": "Model name" }
+    }
+  },
+  "WOSAI_InteractiveCrop": {
+    "display_name": "Interactive Crop",
+    "category": "🟠 Image",
+    "description": "Drag a crop or expansion box on canvas with reusable parameters",
+    "inputs": {
+      "image": { "name": "Image" },
+      "mode": { "name": "Mode", "tooltip": "Auto, always interactive, or reuse saved parameters" },
+      "crop_json": { "name": "Crop params", "tooltip": "Serialized crop box maintained by the interactive UI" },
+      "pad_color": { "name": "Pad color", "tooltip": "Fill color for expanded borders" }
+    },
+    "outputs": {
+      "image": { "name": "Image" },
+      "mask": { "name": "Mask" },
+      "crop_params": { "name": "Crop params" }
+    }
+  },
+  "WOSAI_BrushMask": {
+    "display_name": "Brush Mask",
+    "category": "🟠 Image",
+    "description": "Paint a mask directly inside the node without an external editor",
+    "inputs": {
+      "image": { "name": "Image" },
+      "strokes_json": { "name": "Strokes", "tooltip": "Serialized normalized brush strokes" },
+      "brush_size": { "name": "Brush size", "tooltip": "Brush diameter" }
+    },
+    "outputs": {
+      "image": { "name": "Image" },
+      "mask": { "name": "Mask" }
+    }
+  },
+  "WOSAI_BBoxBridge": {
+    "display_name": "BBox Bridge",
+    "category": "🟠 Image",
+    "description": "Convert normalized boxes from PointsEditor into cropped images and masks",
+    "inputs": {
+      "image": { "name": "Image" },
+      "bboxes": { "name": "Boxes", "tooltip": "Normalized boxes from the points editor" },
+      "box_index": { "name": "Box index", "tooltip": "-1 merges all boxes" },
+      "padding": { "name": "Padding", "tooltip": "Extra border around the crop box" },
+      "pad_color": { "name": "Pad color", "tooltip": "Fill color for padded borders" }
+    },
+    "outputs": {
+      "image": { "name": "Image" },
+      "mask": { "name": "Mask" },
+      "bbox_json": { "name": "BBox params" }
+    }
+  },
+  "WOSAI_TextBox": {
+    "display_name": "Text Box",
+    "category": "🟠 Prompt",
+    "description": "Output multiline text with a content-based cache key",
+    "inputs": {
+      "text": { "name": "Text", "tooltip": "Multiline text content" }
+    },
+    "outputs": {
+      "text": { "name": "Text" }
+    }
+  },
+  "WOSAI_TextList": {
+    "display_name": "Text List",
+    "category": "🟠 Prompt",
+    "description": "Merge up to four text inputs into a text list",
+    "inputs": {
+      "text1": { "name": "Text 1" },
+      "text2": { "name": "Text 2" },
+      "text3": { "name": "Text 3" },
+      "text4": { "name": "Text 4" }
+    },
+    "outputs": {
+      "texts": { "name": "Texts" }
+    }
+  },
+  "WOSAI_SplitLines": {
+    "display_name": "Split Lines",
+    "category": "🟠 Prompt",
+    "description": "Split multiline text into a list with escaped/HTML newline support",
+    "inputs": {
+      "text": { "name": "Text" },
+      "ignore_empty": { "name": "Ignore empty" },
+      "trim": { "name": "Trim" },
+      "split_escaped_newline": { "name": "Split escaped newline" },
+      "split_html_br": { "name": "Split HTML br" }
+    },
+    "outputs": {
+      "texts": { "name": "Texts" }
+    }
+  },
+  "WOSAI_PromptTemplate": {
+    "display_name": "Prompt Template",
+    "category": "🟠 Prompt",
+    "description": "Fill @1..@8 slots with bounded nested resolution",
+    "inputs": {
+      "template": { "name": "Template", "tooltip": "Use @1..@8 to reference text slots" },
+      "text1": { "name": "Text 1" },
+      "text2": { "name": "Text 2" },
+      "text3": { "name": "Text 3" },
+      "text4": { "name": "Text 4" },
+      "text5": { "name": "Text 5" },
+      "text6": { "name": "Text 6" },
+      "text7": { "name": "Text 7" },
+      "text8": { "name": "Text 8" }
+    },
+    "outputs": {
+      "text": { "name": "Text" }
+    }
+  },
+  "WOSAI_PromptBatch": {
+    "display_name": "Prompt Batch",
+    "category": "🟠 Prompt",
+    "description": "Pick one prompt by index with opt-in auto-increment after each run",
+    "inputs": {
+      "prompts_json": { "name": "Queue data" },
+      "index": { "name": "Index" },
+      "auto_increment": { "name": "Auto increment", "tooltip": "Advance to the next prompt after each run" },
+      "prompts": { "name": "Upstream prompts" }
+    },
+    "outputs": {
+      "prompt": { "name": "Prompt" },
+      "index": { "name": "Index" },
+      "total": { "name": "Total" }
+    }
+  },
+  "WOSAI_VideoUpload": {
+    "display_name": "Video Upload",
+    "category": "🟠 Video",
+    "description": "Upload a local video and output its filename and resolved path",
+    "inputs": {
+      "video": { "name": "Video", "tooltip": "Pick from input folder or drop to upload" }
+    },
+    "outputs": {
+      "video": { "name": "Video path" },
+      "filename": { "name": "Filename" },
+      "video_path": { "name": "Full path" }
+    }
+  },
+  "WOSAI_VideoInfo": {
+    "display_name": "Video Info",
+    "category": "🟠 Video",
+    "description": "Probe fps, frame count, duration, and dimensions (optional OpenCV)",
+    "inputs": {
+      "video": { "name": "Video" }
+    },
+    "outputs": {
+      "fps": { "name": "FPS" },
+      "frame_count": { "name": "Frames" },
+      "duration": { "name": "Duration" },
+      "width": { "name": "Width" },
+      "height": { "name": "Height" }
+    }
+  },
+  "WOSAI_SeedVault": {
+    "display_name": "Seed Vault",
+    "category": "🟠 Tools",
+    "description": "Bounded seed control with random, stepping, and history",
+    "inputs": {
+      "seed": { "name": "Seed" },
+      "min": { "name": "Min" },
+      "max": { "name": "Max" },
+      "mode": { "name": "Mode", "tooltip": "Manual, increment, decrement, or random" }
+    },
+    "outputs": {
+      "seed": { "name": "Seed" },
+      "display_seed": { "name": "Mode seed" },
+      "range": { "name": "Range" }
+    }
+  },
+  "WOSAI_OmniSlider2D": {
+    "display_name": "OmniSlider 2D",
+    "category": "🟠 Tools",
+    "description": "2D drag pad outputting independent INT or FLOAT X/Y values",
+    "inputs": {
+      "Xi": { "name": "X int" },
+      "Xf": { "name": "X float" },
+      "Yi": { "name": "Y int" },
+      "Yf": { "name": "Y float" },
+      "isfloatX": { "name": "X is float" },
+      "isfloatY": { "name": "Y is float" },
+      "config": { "name": "Pad config" }
+    },
+    "outputs": {
+      "X": { "name": "X" },
+      "Y": { "name": "Y" }
+    }
+  },
+  "WOSAI_Reroute": {
+    "display_name": "Directional Reroute",
+    "category": "🟠 Logic",
+    "description": "Pass any value through with context-menu port directions",
+    "inputs": {
+      "input": { "name": "Input" }
+    },
+    "outputs": {
+      "output": { "name": "Output" }
+    }
   }
 }
