@@ -599,7 +599,7 @@ test("预览图像统一按 RGB 取，透明区不再透出舞台底色", () => 
     assert.match(JS, /const url = imageUrl\(media\);/);
 });
 
-// ── 滑动标签（图片 A / 图片 B）与双栏同步缩放（2026-12-29）────────────
+// ── 滑动标签（A / B）与双栏同步缩放（2026-12-29）────────────────────
 test("滑动标签只在滑动视图、双图齐备且真实滑动时出现", () => {
     assert.match(JS, /labelLayer\.className = "wosai-image-compare-labels";/);
     assert.match(JS, /stage\.append\(basePane, secondWrap, divider, line, grab, labelLayer\);/);
@@ -622,12 +622,12 @@ test("滑动标签只在滑动视图、双图齐备且真实滑动时出现", ()
 });
 
 test("标签身份跟随交换 A/B 对调（按当前显示的图命名）", () => {
-    // 未交换：分割线左（底层）= 图片 B、右（上层）= 图片 A；交换后对调
+    // 未交换：分割线左（底层）= B、右（上层）= A；交换后对调
     assert.match(JS, /labelLeft\.textContent = swapped \? aText : bText;/);
     assert.match(JS, /labelRight\.textContent = swapped \? bText : aText;/);
     // 文案走静态 i18n key，语言切换时也会重写
-    assert.ok(JS.includes('t("nodes.imageCompare.sideA", "Image A")'));
-    assert.ok(JS.includes('t("nodes.imageCompare.sideB", "Image B")'));
+    assert.ok(JS.includes('t("nodes.imageCompare.sideA", "A")'));
+    assert.ok(JS.includes('t("nodes.imageCompare.sideB", "B")'));
     const refresh = JS.match(/node\.__wosaiCompareRefreshText = \(\) => \{[\s\S]*?\n {4}\};/);
     assert.match(refresh[0], /refreshLabelText\(\);/);
     // 换图 / 交换都经过 renderImages ⇒ 在那里重算文案并复位缩放

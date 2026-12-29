@@ -91,9 +91,9 @@ test("滑动标签随交换对调，仅真实滑动时出现，切到双拼即�
     const nodeId = await setupCompare(page);
     const before = await stageSnapshot(page, nodeId);
     expect(before.classes).not.toContain("is-labeling");
-    // 未交换：分割线左侧（底层）是图片 B、右侧（上层）是图片 A（中英文案都以字母结尾）
-    expect(before.labelTexts[0].trim()).toMatch(/B$/);
-    expect(before.labelTexts[1].trim()).toMatch(/A$/);
+    // 未交换：分割线左侧（底层）是 B、右侧（上层）是 A（标签简化为单字母）
+    expect(before.labelTexts[0].trim()).toBe("B");
+    expect(before.labelTexts[1].trim()).toBe("A");
 
     const result = await page.evaluate(async (id) => {
         const root = globalThis.app.graph.getNodeById(id).__wosaiCompareRoot;
@@ -150,8 +150,8 @@ test("滑动标签随交换对调，仅真实滑动时出现，切到双拼即�
     expect(result.rightEdge.rightOut, "右端时右标签应隐藏").toBe(true);
     expect(result.rightEdge.leftOut).toBe(false);
     expect(result.swapped.swapped).toBe(true);
-    expect(result.swapped.leftText, "交换后左侧标签应变为图片 A").toBe(before.labelTexts[1]);
-    expect(result.swapped.rightText, "交换后右侧标签应变为图片 B").toBe(before.labelTexts[0]);
+    expect(result.swapped.leftText, "交换后左侧标签应变为 A").toBe(before.labelTexts[1]);
+    expect(result.swapped.rightText, "交换后右侧标签应变为 B").toBe(before.labelTexts[0]);
     expect(result.side.leftText, "切回双拼后标签文本恢复为交换后的身份").toBe(before.labelTexts[1]);
     expect(result.side.labelsDisplay).toBe("none");
     expect(result.side.labeling).toBe(false);

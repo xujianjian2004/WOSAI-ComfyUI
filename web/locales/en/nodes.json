@@ -457,8 +457,8 @@
     "viewSlide": "Slide",
     "viewSide": "Side by side",
     "viewStack": "Stacked",
-    "sideA": "Image A",
-    "sideB": "Image B",
+    "sideA": "A",
+    "sideB": "B",
     "resetZoom": "Reset zoom"
   },
   "getWidget": {

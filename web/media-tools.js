@@ -518,7 +518,7 @@ function createImageCompare(node) {
         viewBar.append(button);
     }
     // 滑动标签层：拖动 / 悬停滑动分割线时，在两侧短暂标出此刻显示的是哪张图
-    // （图片 A / 图片 B，随「交换 A/B」对调）。纯装饰，读屏由交换按钮承担语义
+    // （A / B，随「交换 A/B」对调）。纯装饰，读屏由交换按钮承担语义
     const labelLayer = document.createElement("div");
     labelLayer.className = "wosai-image-compare-labels";
     labelLayer.setAttribute("aria-hidden", "true");
@@ -798,7 +798,7 @@ function createImageCompare(node) {
         revealControls(IDLE_REVEAL_HOLD);
     };
 
-    // ── 滑动标签（图片 A / 图片 B）───────────────────────────────
+    // ── 滑动标签（A / B）────────────────────────────────────────
     // 只在滑动视图、两侧都有图、且这次移动真的改变了分割位置时出现；停下 /
     // 离开 / 切视图即淡出。标签按「当前显示的是哪张图」命名，交换 A/B 后跟随
     // 对调（不是固定左 A 右 B 的位置名），避免标签与画面内容错位。
@@ -848,8 +848,8 @@ function createImageCompare(node) {
         }, hold);
     };
     const refreshLabelText = () => {
-        const aText = t("nodes.imageCompare.sideA", "Image A");
-        const bText = t("nodes.imageCompare.sideB", "Image B");
+        const aText = t("nodes.imageCompare.sideA", "A");
+        const bText = t("nodes.imageCompare.sideB", "B");
         // 未交换：底层（分割线左侧）是图片 B、上层（右侧）是图片 A —— 由现有图层
         // 分配推导（见 renderImages），勿照「左 A 右 B」字面直觉写；交换后两标签对调
         labelLeft.textContent = swapped ? aText : bText;
