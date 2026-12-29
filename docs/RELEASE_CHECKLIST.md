@@ -47,9 +47,9 @@ npm run release:check
 
 ## 4. 服务端与安全
 
-- [ ] `/wosai/color_presets` 正常读写，非法 JSON 和超限请求体被拒绝。
-- [ ] `/wosai/device_info` 可刷新，敏感环境值保持脱敏。
-- [ ] `/wosai/device_info/open_path` 仅能打开设备面板已登记目录。
+- [ ] `/api/wosai/color_presets` 正常读写，非法 JSON 和超限请求体被拒绝。
+- [ ] `/api/wosai/device_info` 可刷新，敏感环境值保持脱敏。
+- [ ] `/api/wosai/device_info/open_path` 仅能打开设备面板已登记目录。
 - [ ] 显式跨站 POST 返回 403，服务端 500 响应不暴露内部异常。
 
 ## 5. 打包与交付

@@ -37,12 +37,12 @@ export function uniqueValues(models, field) {
 
 export function previewUrl(type, name) {
     const params = new URLSearchParams({ type: String(type || ""), name: String(name || "") });
-    return `/wosai/model_preview?${params.toString()}`;
+    return `/api/wosai/model_preview?${params.toString()}`;
 }
 
 export function notesUrl(type, name) {
     const params = new URLSearchParams({ type: String(type || ""), name: String(name || "") });
-    return `/wosai/model_notes?${params.toString()}`;
+    return `/api/wosai/model_notes?${params.toString()}`;
 }
 
 export function normalizeNotes(items) {

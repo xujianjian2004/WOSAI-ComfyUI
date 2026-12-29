@@ -56,7 +56,7 @@ async function fetchExtensionModule(pathOrUrl) {
     return body;
 }
 
-const stats = await fetch(`${baseUrl}/system_stats`);
+const stats = await fetch(`${baseUrl}/api/system_stats`);
 if (!stats.ok) throw new Error(`ComfyUI 未就绪：${stats.status}`);
 
 for (const entry of manifest.js) {

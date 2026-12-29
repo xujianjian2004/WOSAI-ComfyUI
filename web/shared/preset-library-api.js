@@ -1,4 +1,4 @@
-const LIBRARY_ENDPOINT = "/wosai/preset_library";
+const LIBRARY_ENDPOINT = "/api/wosai/preset_library";
 
 export const NODE_CATEGORY_LIMIT = 6;
 export const NODE_PRESET_LIMIT = 9;

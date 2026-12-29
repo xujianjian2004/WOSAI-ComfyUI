@@ -27,8 +27,8 @@ test("uniqueValues returns sorted non-empty options", () => {
 });
 
 test("previewUrl and notesUrl encode parameters", () => {
-    assert.match(previewUrl("checkpoints", "my model.safetensors"), /^\/wosai\/model_preview\?/);
-    assert.match(notesUrl("loras", "x.safetensors"), /^\/wosai\/model_notes\?/);
+    assert.match(previewUrl("checkpoints", "my model.safetensors"), /^\/api\/wosai\/model_preview\?/);
+    assert.match(notesUrl("loras", "x.safetensors"), /^\/api\/wosai\/model_notes\?/);
 });
 
 test("normalizeNotes bounds fields and count", () => {

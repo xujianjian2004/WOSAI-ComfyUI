@@ -130,7 +130,7 @@ async function openBrowser(widget, node, forcedType) {
     fpSelect.addEventListener("change", render);
     nsfwToggle.addEventListener("change", render);
     try {
-        const response = await fetch(`/wosai/models?type=${encodeURIComponent(type)}`);
+        const response = await fetch(`/api/wosai/models?type=${encodeURIComponent(type)}`);
         if (response.ok) models = await response.json();
     } catch (error) {
         console.warn("[WOSAI] model catalog failed", error);
@@ -209,7 +209,7 @@ app.registerExtension({
                     const orig = typeWidget.callback;
                     typeWidget.callback = function (value) {
                         orig?.apply(this, arguments);
-                        fetch(`/wosai/models?type=${encodeURIComponent(value)}`)
+                        fetch(`/api/wosai/models?type=${encodeURIComponent(value)}`)
                             .then((response) => response.ok ? response.json() : [])
                             .then((models) => {
                                 const names = (models || []).map((m) => m.name).filter(Boolean);

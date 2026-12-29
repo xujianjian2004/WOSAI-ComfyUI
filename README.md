@@ -124,10 +124,10 @@ git clone https://github.com/xujianjian2004/WOSAI-ComfyUI.git
 
 | 接口 | 方法 | 用途 |
 | --- | --- | --- |
-| `/wosai/color_presets` | GET / POST | 读取或保存 NodeColor 的最近颜色与自定义预设。 |
-| `/wosai/device_info` | GET | 读取已脱敏的运行环境、硬件和路径状态。 |
-| `/wosai/device_info/open_path` | POST | 打开设备面板中已登记的目录；拒绝显式跨站请求。 |
-| `/wosai/probe_image_size` | GET | 探测 ComfyUI 输入目录中的图片尺寸，供 SizeSelect 前端兜底使用。 |
+| `/api/wosai/color_presets` | GET / POST | 读取或保存 NodeColor 的最近颜色与自定义预设。 |
+| `/api/wosai/device_info` | GET | 读取已脱敏的运行环境、硬件和路径状态。 |
+| `/api/wosai/device_info/open_path` | POST | 打开设备面板中已登记的目录；拒绝显式跨站请求。 |
+| `/api/wosai/probe_image_size` | GET | 探测 ComfyUI 输入目录中的图片尺寸，供 SizeSelect 前端兜底使用。 |
 
 服务端接口不可用时，前端会对相应功能降级处理。
 

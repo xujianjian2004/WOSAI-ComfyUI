@@ -561,7 +561,7 @@ async function load(force = false, background = false) {
     if (!background) render();
     try {
         const refresh = force === "dynamic" ? "dynamic" : force ? "all" : "";
-        const response = await fetch(`/wosai/device_info${refresh ? `?refresh=${refresh}` : ""}`, { cache: "no-store" });
+        const response = await api.fetchApi(`/wosai/device_info${refresh ? `?refresh=${refresh}` : ""}`, { cache: "no-store" });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         data = await response.json();
     } catch (error) {
