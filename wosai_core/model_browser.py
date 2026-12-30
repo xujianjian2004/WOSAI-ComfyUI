@@ -15,7 +15,9 @@ MAX_MODELS = 4000
 MAX_NOTES = 100
 MAX_TITLE = 120
 MAX_CONTENT = 2000
-_SAFE_NAME = re.compile(r"^[A-Za-z0-9._\- ]+$")
+# Reject traversal separators and characters Windows forbids, but allow real
+# model filenames with CJK text, spaces, parentheses, '+' etc.
+_SAFE_NAME = re.compile(r'^[^\\/\x00-\x1f\x7f<>:"|?*]+$')
 
 
 def normalize_model_name(raw: Any) -> str | None:

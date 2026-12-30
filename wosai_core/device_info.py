@@ -288,7 +288,11 @@ def _paths() -> dict[str, Any]:
             "temp": folder_paths.get_temp_directory(),
         }
         for model_type in ("checkpoints", "loras", "vae", "unet", "text_encoders", "controlnet"):
-            entries[f"models_{model_type}"] = folder_paths.get_folder_paths(model_type)
+            try:
+                entries[f"models_{model_type}"] = folder_paths.get_folder_paths(model_type)
+            except Exception:
+                # One unregistered model folder must not hide every other path.
+                continue
         return {key: _path_state(value) for key, value in entries.items()}
     except Exception as error:
         return {"comfyui": _error(error, "ComfyUI folder paths are unavailable.")}

@@ -24,8 +24,18 @@ except ImportError:
 class ModelBrowserCoreTests(unittest.TestCase):
     def test_normalize_model_name_rejects_traversal(self):
         self.assertEqual(model_browser.normalize_model_name("sub/a.safetensors"), "sub/a.safetensors")
-        for bad in ["", "../a.safetensors", "/abs/a.safetensors", "a/../b", ".hidden", "a\\..\\b", 123]:
+        for bad in ["", "../a.safetensors", "/abs/a.safetensors", "a/../b", ".hidden",
+                    "a\\..\\b", 123, "a:b.safetensors", "a*b.safetensors",
+                    "a?b.safetensors", "a<b.safetensors", "a|b.safetensors"]:
             self.assertIsNone(model_browser.normalize_model_name(bad), msg=str(bad))
+
+    def test_normalize_model_name_allows_unicode_and_punctuation(self):
+        for good in [
+            "中文模型 (v1).safetensors",
+            "styles/sub folder/动漫+写实-2.0.ckpt",
+            "model [fp16].gguf",
+        ]:
+            self.assertEqual(model_browser.normalize_model_name(good), good)
 
     def test_parse_civitai_info(self):
         info = model_browser.parse_civitai_info({

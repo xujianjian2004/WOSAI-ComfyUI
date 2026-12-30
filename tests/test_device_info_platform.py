@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import sys
+import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -26,6 +29,43 @@ class DeviceInfoCacheTests(unittest.TestCase):
             self.assertEqual(device_info._cache["static"][0], 400.0)
             # Immediately after insertion the value must still be considered fresh.
             self.assertEqual(device_info._cached("static", lambda: "stale"), "fresh")
+
+
+class DeviceInfoPathCollectionTests(unittest.TestCase):
+    def test_missing_model_folder_type_does_not_discard_other_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("input", "output", "temp", "user", "models"):
+                (root / name).mkdir()
+            models = str(root / "models")
+
+            def folder_paths_for(kind):
+                if kind in {"unet", "text_encoders"}:
+                    raise KeyError(kind)
+                return [models]
+
+            fake = types.ModuleType("folder_paths")
+            fake.__file__ = str(root / "folder_paths.py")
+            fake.get_user_directory = lambda: str(root / "user")
+            fake.get_input_directory = lambda: str(root / "input")
+            fake.get_output_directory = lambda: str(root / "output")
+            fake.get_temp_directory = lambda: str(root / "temp")
+            fake.get_folder_paths = folder_paths_for
+            previous = sys.modules.get("folder_paths")
+            sys.modules["folder_paths"] = fake
+            try:
+                paths = device_info._paths()
+            finally:
+                if previous is None:
+                    sys.modules.pop("folder_paths", None)
+                else:
+                    sys.modules["folder_paths"] = previous
+
+        self.assertEqual(paths["comfyui"]["status"], "ok")
+        self.assertEqual(paths["input"]["status"], "ok")
+        self.assertEqual(paths["models_checkpoints"]["status"], "ok")
+        self.assertNotIn("models_unet", paths)
+        self.assertNotIn("models_text_encoders", paths)
 
 
 class DeviceInfoDirectoryLauncherTests(unittest.TestCase):
