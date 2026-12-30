@@ -13,6 +13,8 @@ class WOSAI_TextList:
     DESCRIPTION = "Merge up to four upstream text inputs into one text list"
     RETURN_TYPES = ("STRING",)
     RETURN_NAMES = ("texts",)
+    INPUT_IS_LIST = True
+    OUTPUT_IS_LIST = (True,)
     FUNCTION = "build"
     OUTPUT_NODE = False
 
@@ -33,7 +35,8 @@ class WOSAI_TextList:
         items: list[str] = []
         for value in (text1, text2, text3, text4):
             items.extend(normalize_text_items(value))
-        return (items,)
+        # ComfyUI crashes on empty OUTPUT_IS_LIST values; keep one prompt slot.
+        return (items or [""],)
 
 
 NODE_CLASS_MAPPINGS = {"WOSAI_TextList": WOSAI_TextList}

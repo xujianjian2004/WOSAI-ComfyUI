@@ -11,6 +11,7 @@ class WOSAI_SplitLines:
     DESCRIPTION = "Split multiline text into a clean text list"
     RETURN_TYPES = ("STRING",)
     RETURN_NAMES = ("texts",)
+    OUTPUT_IS_LIST = (True,)
     FUNCTION = "split"
     OUTPUT_NODE = False
 
@@ -48,15 +49,16 @@ class WOSAI_SplitLines:
         split_escaped_newline: bool = True,
         split_html_br: bool = True,
     ):
-        return (
-            split_lines(
-                text,
-                ignore_empty=ignore_empty,
-                trim=trim,
-                split_escaped_newline=split_escaped_newline,
-                split_html_br=split_html_br,
-            ),
+        texts = split_lines(
+            text,
+            ignore_empty=ignore_empty,
+            trim=trim,
+            split_escaped_newline=split_escaped_newline,
+            split_html_br=split_html_br,
         )
+        # ComfyUI indexes OUTPUT_IS_LIST values per downstream execution and
+        # crashes on an empty list; keep one (possibly empty) prompt instead.
+        return (texts or [""],)
 
 
 NODE_CLASS_MAPPINGS = {"WOSAI_SplitLines": WOSAI_SplitLines}

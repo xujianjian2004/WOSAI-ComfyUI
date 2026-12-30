@@ -17,10 +17,18 @@ from wosai_core.text_tools import (
     select_prompt,
     split_lines,
     stable_digest,
+    unwrap_list_input,
 )
 
 
 class TextToolsTests(unittest.TestCase):
+    def test_unwrap_list_input_handles_list_wrapped_and_scalar_values(self):
+        self.assertEqual(unwrap_list_input(["abc"]), "abc")
+        self.assertEqual(unwrap_list_input([1], 0), 1)
+        self.assertEqual(unwrap_list_input([], "[]"), "[]")
+        self.assertEqual(unwrap_list_input(None, 0), 0)
+        self.assertEqual(unwrap_list_input("raw"), "raw")
+
     def test_normalize_items_flattens_and_bounds(self):
         self.assertEqual(normalize_text_items(None), [])
         self.assertEqual(normalize_text_items("a"), ["a"])
@@ -70,7 +78,9 @@ class TextNodeTests(unittest.TestCase):
     def test_text_list_keeps_order_and_flattens(self):
         node = WOSAI_TextList()
         self.assertEqual(node.build("a", ["b", "c"], None, "d"), (["a", "b", "c", "d"],))
-        self.assertEqual(node.build(), ([],))
+        # INPUT_IS_LIST: linked inputs arrive as lists; empty input keeps one slot.
+        self.assertEqual(node.build(["a"], ["b", "c"], None, ["d"]), (["a", "b", "c", "d"],))
+        self.assertEqual(node.build(), ([""],))
 
     def test_split_lines_node_flags(self):
         node = WOSAI_SplitLines()
@@ -80,6 +90,11 @@ class TextNodeTests(unittest.TestCase):
             node.split("a\n\nb", ignore_empty=False, trim=False),
             (["a", "", "b"],),
         )
+        self.assertEqual(node.split("   \n\n"), ([""],))
+        self.assertEqual(node.OUTPUT_IS_LIST, (True,))
+        self.assertEqual(WOSAI_TextList.OUTPUT_IS_LIST, (True,))
+        self.assertTrue(WOSAI_TextList.INPUT_IS_LIST)
+        self.assertTrue(WOSAI_PromptBatch.INPUT_IS_LIST)
 
     def test_prompt_template_node(self):
         node = WOSAI_PromptTemplate()
@@ -102,6 +117,18 @@ class TextNodeTests(unittest.TestCase):
         self.assertIsInstance(WOSAI_PromptBatch.VALIDATE_INPUTS("{bad", 0), str)
         with self.assertRaises(ValueError):
             node.get_prompt("[]", 0)
+
+    def test_prompt_batch_unwraps_list_inputs(self):
+        node = WOSAI_PromptBatch()
+        wrapped = node.get_prompt([json.dumps(["one", "two"])], [1], [False])
+        self.assertEqual(wrapped["result"], ("two", 1, 2))
+        linked = node.get_prompt(["[]"], [0], [False], prompts=["x", "y"])
+        self.assertEqual(linked["result"], ("x", 0, 2))
+        self.assertTrue(WOSAI_PromptBatch.VALIDATE_INPUTS(["[]"], [0]))
+        self.assertIsInstance(WOSAI_PromptBatch.VALIDATE_INPUTS(["{bad"], [0]), str)
+        self.assertIsInstance(WOSAI_PromptBatch.VALIDATE_INPUTS(["[]"], [-1]), str)
+        digest = WOSAI_PromptBatch.IS_CHANGED(["[]"], [0], [False], (None,))
+        self.assertEqual(digest, WOSAI_PromptBatch.IS_CHANGED(["[]"], [0], [False], (None,)))
 
     def test_all_new_nodes_declared(self):
         for cls in (WOSAI_TextBox, WOSAI_TextList, WOSAI_SplitLines,

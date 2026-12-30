@@ -16,6 +16,18 @@ _SLOT = re.compile(r"@(\d+)")
 _ASC_NEWLINE = re.compile(r"\\r\\n|\\n|\\r")
 
 
+def unwrap_list_input(value: Any, default: Any = None) -> Any:
+    """Unwrap a single value for ``INPUT_IS_LIST`` nodes.
+
+    ComfyUI wraps constant inputs in one-element lists for list-input nodes;
+    plain scalars (direct callers and tests) pass through unchanged.
+    """
+
+    if isinstance(value, (list, tuple)):
+        return value[0] if value else default
+    return default if value is None else value
+
+
 def normalize_text_items(value: Any, *, limit: int = MAX_ITEMS) -> list[str]:
     """Flatten a string or iterable of strings into a bounded list of strings."""
 
