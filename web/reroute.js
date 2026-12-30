@@ -45,10 +45,11 @@ function upstreamType(node) {
 }
 
 function propagateType(node) {
-    const resolved = upstreamType(node);
-    if (!resolved || resolved === "*") return;
-    if (node.inputs?.[0]) node.inputs[0].type = resolved;
-    if (node.outputs?.[0]) node.outputs[0].type = resolved;
+    // Reset to the wildcard when nothing valid is upstream so a disconnected
+    // reroute does not stay locked to the previous connection's type.
+    const type = upstreamType(node) || "*";
+    if (node.inputs?.[0]) node.inputs[0].type = type;
+    if (node.outputs?.[0]) node.outputs[0].type = type;
 }
 
 app.registerExtension({

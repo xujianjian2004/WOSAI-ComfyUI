@@ -34,7 +34,7 @@ function parseConfig(raw) {
         const min = Number(result[`min${axis}`]);
         const max = Number(result[`max${axis}`]);
         if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) {
-            result[`min${axis}`] = axis === "X" ? 0 : 0;
+            result[`min${axis}`] = 0;
             result[`max${axis}`] = 1024;
         }
         const step = Number(result[`step${axis}`]);
@@ -127,10 +127,17 @@ function setupSlider2D(node) {
         const nx = Math.min(Math.max((event.clientX - rect.left) / rect.width, 0), 1);
         const ny = Math.min(Math.max((event.clientY - rect.top) / rect.height, 0), 1);
         const next = padToAxes(nx, ny, config);
+        // Write both INT and FLOAT widgets: render() reads whichever one the
+        // current isfloatX/isfloatY widget selects, so a FLOAT axis would
+        // otherwise stay pinned to its stale value and snap the knob back.
         const xWidget = findWidget(node, "Xi");
+        const xfWidget = findWidget(node, "Xf");
         const yWidget = findWidget(node, "Yi");
+        const yfWidget = findWidget(node, "Yf");
         if (xWidget) xWidget.value = Math.round(next.x);
+        if (xfWidget) xfWidget.value = next.x;
         if (yWidget) yWidget.value = Math.round(next.y);
+        if (yfWidget) yfWidget.value = next.y;
         render();
         app.graph?.setDirtyCanvas?.(true, false);
     };

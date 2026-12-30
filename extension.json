@@ -36,13 +36,13 @@
     "web/reset-defaults.js?v=3",
     "web/device-info.js?v=22",
     "web/batch-image-load.js?v=2",
-    "web/model-browser.js?v=3",
-    "web/interactive-edit.js?v=2",
+    "web/model-browser.js?v=4",
+    "web/interactive-edit.js?v=3",
     "web/prompt-batch.js?v=2",
     "web/video-upload.js?v=1",
     "web/seed-vault.js?v=2",
-    "web/omni-slider-2d.js?v=1",
-    "web/reroute.js?v=1"
+    "web/omni-slider-2d.js?v=2",
+    "web/reroute.js?v=2"
   ],
   "css": [
     "web/styles/wosai-variables.css?v=39",

@@ -21,9 +21,18 @@ export const DIRECTION_PRESETS = Object.freeze([
 
 export const MAX_SEED = 4294967295;
 
+function seedBound(value, fallback) {
+    if (value === null || value === undefined || value === "") return fallback;
+    const number = Number(value);
+    if (!Number.isFinite(number)) return fallback;
+    return Math.min(Math.max(0, Math.floor(number)), MAX_SEED);
+}
+
 export function normalizeSeedBounds(min, max) {
-    const low = Math.min(Math.max(0, Math.floor(Number(min) || 0)), MAX_SEED);
-    let high = Math.min(Math.max(0, Math.floor(Number(max) || 0)), MAX_SEED);
+    // Match wosai_core.seed_vault.normalize_bounds: an absent min defaults to
+    // 0 and an absent/invalid max defaults to MAX_SEED (not 0).
+    const low = seedBound(min, 0);
+    let high = seedBound(max, MAX_SEED);
     if (high < low) high = low;
     return { low, high };
 }

@@ -17,6 +17,10 @@ import {
 test("seed bounds and stepping wrap within range", () => {
     assert.deepEqual(normalizeSeedBounds(-5, MAX_SEED + 100), { low: 0, high: MAX_SEED });
     assert.deepEqual(normalizeSeedBounds(10, 5), { low: 10, high: 10 });
+    assert.deepEqual(normalizeSeedBounds(undefined, undefined), { low: 0, high: MAX_SEED });
+    assert.deepEqual(normalizeSeedBounds(0, undefined), { low: 0, high: MAX_SEED });
+    assert.deepEqual(normalizeSeedBounds(0, "bad"), { low: 0, high: MAX_SEED });
+    assert.deepEqual(normalizeSeedBounds("", ""), { low: 0, high: MAX_SEED });
     assert.equal(clampSeed(99, 0, 10), 10);
     assert.equal(stepSeed(9, 0, 10, 1), 10);
     assert.equal(stepSeed(10, 0, 10, 1), 0);

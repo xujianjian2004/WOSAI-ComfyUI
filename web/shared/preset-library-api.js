@@ -28,6 +28,7 @@ export function makeLibraryId(prefix = "item") {
 
 export function selectedSnapshot(library, selectedPresetIds) {
   const output = [];
+  let categoryCount = 0;
   for (const category of library.categories ?? []) {
     const selected = (category.presets ?? [])
       .filter((preset) => selectedPresetIds.has(preset.id))
@@ -44,8 +45,8 @@ export function selectedSnapshot(library, selectedPresetIds) {
       prompt_cn: preset.prompt_cn ?? "",
       prompt_en: preset.prompt_en ?? "",
     })));
-    if (output.filter((item) => item.library_category_id === category.id).length &&
-        new Set(output.map((item) => item.library_category_id)).size >= NODE_CATEGORY_LIMIT) break;
+    categoryCount += 1;
+    if (categoryCount >= NODE_CATEGORY_LIMIT) break;
   }
   return output;
 }

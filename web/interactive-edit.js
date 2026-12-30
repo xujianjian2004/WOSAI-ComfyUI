@@ -77,9 +77,15 @@ function openCropDialog(event) {
     header.className = "wosai-ie-header";
     const title = document.createElement("strong");
     title.textContent = `${t("nodes.interactiveEdit.cropTitle", "Crop / Expand")} ${sourceW}×${sourceH}`;
+    const cancel = () => {
+        sessionPost({ node_id: nodeId, action: "cancel" });
+        closeCropDialog();
+    };
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";
-    closeBtn.textContent = t("nodes.interactiveEdit.cancel", "Cancel");
+    closeBtn.textContent = "×";
+    closeBtn.setAttribute("aria-label", t("nodes.interactiveEdit.cancel", "Cancel"));
+    closeBtn.addEventListener("click", cancel);
     header.append(title, closeBtn);
 
     const canvas = document.createElement("canvas");
@@ -101,7 +107,11 @@ function openCropDialog(event) {
     const confirm = document.createElement("button");
     confirm.type = "button";
     confirm.textContent = t("nodes.interactiveEdit.confirm", "Confirm");
-    actions.append(confirm, closeBtn);
+    const actionCancel = document.createElement("button");
+    actionCancel.type = "button";
+    actionCancel.textContent = t("nodes.interactiveEdit.cancel", "Cancel");
+    actionCancel.addEventListener("click", cancel);
+    actions.append(confirm, actionCancel);
     panel.append(header, canvas, hint, actions);
     dialog.appendChild(panel);
     document.body.appendChild(dialog);
@@ -170,14 +180,9 @@ function openCropDialog(event) {
         sessionPost({ node_id: nodeId, action: "confirm", result: payload });
         closeCropDialog();
     });
-    closeBtn.addEventListener("click", () => {
-        sessionPost({ node_id: nodeId, action: "cancel" });
-        closeCropDialog();
-    });
     dialog.addEventListener("click", (e) => {
         if (e.target !== dialog) return;
-        sessionPost({ node_id: nodeId, action: "cancel" });
-        closeCropDialog();
+        cancel();
     });
 
     const pulse = () => {
@@ -217,17 +222,14 @@ function setupBrushWidget(node) {
     canvas.width = 512;
     canvas.height = 512;
     const ctx = canvas.getContext("2d");
+    const MAX_STROKES = 256;
+    const MAX_POINTS = 4096;
     let strokes = decodeStrokes(strokesWidget?.value || []);
     let drawing = false;
+    let baseImage = null;
+    let baseSrc = "";
 
-    const redraw = () => {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        const base = imageUrlFor(node);
-        if (base) {
-            const img = new Image();
-            img.onload = () => ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            img.src = base;
-        }
+    const drawStrokes = () => {
         ctx.strokeStyle = getComputedStyle(canvas).getPropertyValue("--ws-accent").trim() || "";
         ctx.lineWidth = Math.max(1, Number(sizeInput.value));
         ctx.lineCap = "round";
@@ -249,6 +251,31 @@ function setupBrushWidget(node) {
             ctx.stroke();
         }
     };
+
+    const redraw = () => {
+        // Cache the base image and always paint it *before* the strokes; an
+        // asynchronous onload that paints after drawStrokes would cover them.
+        const base = imageUrlFor(node);
+        if (base !== baseSrc) {
+            baseSrc = base || "";
+            baseImage = null;
+            if (base) {
+                const img = new Image();
+                img.onload = () => {
+                    if (baseSrc !== base) return;
+                    baseImage = img;
+                    redraw();
+                };
+                img.onerror = () => {
+                    if (baseSrc === base) baseSrc = "";
+                };
+                img.src = base;
+            }
+        }
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        if (baseImage) ctx.drawImage(baseImage, 0, 0, canvas.width, canvas.height);
+        drawStrokes();
+    };
     const sync = () => {
         if (strokesWidget) strokesWidget.value = encodeStrokes(strokes);
         redraw();
@@ -259,13 +286,15 @@ function setupBrushWidget(node) {
     };
     canvas.addEventListener("pointerdown", (e) => {
         canvas.setPointerCapture?.(e.pointerId);
+        if (strokes.length >= MAX_STROKES) return;
         drawing = true;
         strokes.push([toNorm(e)]);
         sync();
     });
     canvas.addEventListener("pointermove", (e) => {
         if (!drawing) return;
-        strokes[strokes.length - 1].push(toNorm(e));
+        const current = strokes[strokes.length - 1];
+        if (current && current.length < MAX_POINTS) current.push(toNorm(e));
         redraw();
     });
     canvas.addEventListener("pointerup", () => {
