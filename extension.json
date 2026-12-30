@@ -7,8 +7,8 @@
   "homepage": "https://github.com/xujianjian2004/WOSAI-ComfyUI",
   "repository": "https://github.com/xujianjian2004/WOSAI-ComfyUI",
   "js": [
-    "web/omni-slider.js?v=4",
-    "web/node-color.js?v=5",
+    "web/omni-slider.js?v=5",
+    "web/node-color.js?v=7",
     "web/color-bar.js?v=6",
     "web/hub-bar.js?v=93",
     "web/auto-connect.js?v=3",
@@ -31,11 +31,11 @@
     "web/route-switch.js?v=3",
     "web/media-tools.js?v=33",
     "web/get-widget.js?v=8",
-    "web/size-select.js?v=13",
+    "web/size-select.js?v=14",
     "web/preset-prompt.js?v=17",
     "web/reset-defaults.js?v=3",
     "web/device-info.js?v=22",
-    "web/batch-load-images.js?v=3",
+    "web/batch-load-images.js?v=16",
     "web/prompt-queue.js?v=1",
     "web/video-load.js?v=1"
   ],
@@ -44,7 +44,7 @@
     "web/styles/wosai-theme.css?v=4",
     "web/styles/os-slider.css?v=1",
     "web/styles/os-slider-panel.css?v=1",
-    "web/styles/os-slider-hide.css?v=1",
+    "web/styles/os-slider-hide.css?v=2",
     "web/styles/os-color.css?v=1",
     "web/styles/layout-toolkit.css?v=32",
     "web/styles/title-note.css?v=6",
@@ -55,7 +55,7 @@
     "web/styles/media-tools.css?v=24",
     "web/styles/preset-prompt.css?v=52",
     "web/styles/device-info.css?v=13",
-    "web/styles/ai-tools.css?v=3"
+    "web/styles/ai-tools.css?v=9"
   ],
   "tags": [
     "canvas",

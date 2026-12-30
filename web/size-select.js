@@ -543,12 +543,10 @@ function buildUI(node) {
             _ssPressed = true;
             _ssPressX = e.clientX;
             track.setPointerCapture(e.pointerId);
-            if (!node._osHideTitle) {
-                _ssDragging = true;
-                _ssApply(e.clientX);
-                _ssDirty = true;
-                app.graph?.change();
-            }
+            _ssDragging = true;
+            _ssApply(e.clientX);
+            _ssDirty = true;
+            app.graph?.change();
         });
         track.addEventListener("pointermove", e => {
             if (!_ssPressed) return;

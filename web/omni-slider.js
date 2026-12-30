@@ -5,7 +5,6 @@
 import { app } from "../../../scripts/app.js";
 import { retryUntil } from "./shared/shared-utils.js";
 import { getGlassTheme, onGlassChange } from "./shared/glass-theme.js";
-import { _osRefreshDOMHide, applyNodeDisplay } from "./shared/omni-hide.js";
 import { hideEl, hideWidgetRow, ghostWidget, injectGlobalHideCSS, createHiddenObserver } from "./shared/nodes2-hide.js";
 import { t, applyNodeDefTranslation } from "./shared/i18n.js";
 import { WOSAI_COPYRIGHT } from "./shared/constants.js";
@@ -25,11 +24,6 @@ function _osT(key) {
 
 // 万能滑条已简化为单滑条：通道数恒为 1
 
-// ═══ 节点精简显示控制（三项独立，持久化在 node.properties）══════════════════
-//   osHideTitle / osHideBadge / osHidePortLabel —— LiteGraph 自动序列化。
-//   画布层隐藏（标题/角标）统一由 node-color.js 的 drawNodeShape wrapper 执行，
-//   omni-slider 不再单独 hook 画布方法（避免双钩子冲突）。
-
 // CSS 已迁移至 web/styles/os-slider.css，通过 extension.json 加载
 
 // 主题判定统一走全插件玻璃主题标准（lib/glass-theme.js：auto 跟随画布亮度 / 手动锁定）
@@ -39,11 +33,6 @@ function getTheme() { return getGlassTheme(); }
 // 值的写入通过 syncConfigToWidget / syncWidget 完成，ComfyUI 手动运行时
 // IS_CHANGED 会检测到 widget 值变化并正常触发节点执行。
 
-// ═══ 精简模式显示控制（已提取到 lib/omni-hide.js）═══════════════════════════
-//   applyNodeDisplay()    — 应用/恢复精简模式（隐藏标题/角标/端口）
-//   _osRefreshDOMHide()   — Nodes 2.0 DOM 隐藏 CSS 刷新
-//   隐藏三项独立标志持久化在 node.properties，LiteGraph 自动序列化。
-//   画布隐藏统一由 node-color.js 的 drawNodeShape wrapper 执行（读取这些标志）。
 // ── 预设色中文名（用于悬浮提示：中文名 + #HEX）──
 // 即时悬浮提示改用共享 lib/tooltip.js（osShowDotTip/osHideDotTip 为顶部别名导入）
 
@@ -68,27 +57,6 @@ function _osInstallGlobalHandlers() {
     };
     document.addEventListener("keydown", _osGlobalKeydownHandler);
     document.addEventListener("pointerdown", _osGlobalPointerdownHandler, { capture: true });
-}
-
-// 构建隐藏模式分段按钮（面板、角标、端口），抽出为模块级以减小 openSettingsPanel 体积
-function _mkHideChip(node, label, propKey, flagKey) {
-    const b = document.createElement("button");
-    b.className = "os-seg-btn" + (node[flagKey] ? " on" : "");
-    b.textContent = label;
-    b.onclick = (e) => {
-        e.stopPropagation();
-        node[flagKey] = !node[flagKey];
-        if (!node.properties) node.properties = {};
-        node.properties[propKey] = node[flagKey];
-        b.classList.toggle("on", node[flagKey]);
-        applyNodeDisplay(node, syncOutputPorts, updateOutputLabel);
-        app.graph?.change();
-        requestAnimationFrame(() => {
-            app.graph?.setDirtyCanvas(true, true);
-            app.canvas?.setDirty?.(true, true);
-        });
-    };
-    return b;
 }
 
 // 通用分段控制按钮组工厂（类型/样式行复用）
@@ -543,25 +511,6 @@ function openSettingsPanel(node, _channelIndex, onClose) {
     }
     refreshForm();
 
-    const displaySection = document.createElement("div");
-    displaySection.className = "os-display-section";
-
-    const hideRow = document.createElement("div");
-    hideRow.className = "os-display-row";
-    const hideLbl = document.createElement("div");
-    hideLbl.className = "os-display-row-label";
-    hideLbl.textContent = _osT('labelHideMode');
-    const hideCtl = document.createElement("div");
-    hideCtl.className = "os-seg os-seg-compact os-seg-hide";
-    hideCtl.appendChild(_mkHideChip(node, _osT('hidePanel'), "osHideTitle", "_osHideTitle"));
-    hideCtl.appendChild(_mkHideChip(node, _osT('hideBadge'), "osHideBadge", "_osHideBadge"));
-    hideCtl.appendChild(_mkHideChip(node, _osT('hidePort'), "osHidePortLabel", "_osHidePortLabel"));
-    hideRow.appendChild(hideLbl);
-    hideRow.appendChild(hideCtl);
-    displaySection.appendChild(hideRow);
-
-    panel.appendChild(displaySection);
-
     const commitPanel = () => _osCommitPanel(node, drafts[0]);
 
     const cr = document.createElement("div");
@@ -693,12 +642,11 @@ function syncOutputPorts(node) {
 // ── 更新输出端口标签与类型（单通道）──────────────────────────
 function updateOutputLabel(node) {
     if (!node.outputs || !node.outputs[0]) return;
-    const hidePort = !!node._osHidePortLabel;
     const cfg = node._osConfigs?.[0];
     const chLabel = cfg?.label || "VALUE";
     const typeLabel = (cfg?.type === "INT") ? "INT" : "FLOAT";
     node.outputs[0].name = chLabel + " (" + typeLabel + ")";
-    node.outputs[0].label = hidePort ? "\u200B" : chLabel;
+    node.outputs[0].label = chLabel;
     app.graph?.setDirtyCanvas(true, true);
 }
 
@@ -973,14 +921,12 @@ function _osBuildSliderRow(node, cfg) {
         _pressed = true;
         _pressX = e.clientX;
         dragEl.setPointerCapture(e.pointerId);
-        if (!node._osHideTitle) {
-            dragging = true;
-            dragEl.closest(".os-track-wrap")?.classList.add("dragging");
-            _applyVal(e.clientX);
-            _dragDirty = true;
-            syncWidget();
-            app.graph?.change();
-        }
+        dragging = true;
+        dragEl.closest(".os-track-wrap")?.classList.add("dragging");
+        _applyVal(e.clientX);
+        _dragDirty = true;
+        syncWidget();
+        app.graph?.change();
     });
 
     dragEl.addEventListener("pointermove", e => {
@@ -1427,17 +1373,14 @@ function buildUI(node) {
             const cw = this._osHiddenWidgets?.[`ch${i + 1}_cfg`];
             if (cw) this._osConfigs[i] = Object.assign(defaultCfg(1), parseCfg(cw.value));
         }
-        // 恢复精简显示三项标志（持久化在 properties）→ 应用
+        // 清理旧工作流遗留的隐藏元素属性；该功能已移除，不再恢复任何隐藏状态。
         const p = this.properties || {};
-        this._osHideTitle = !!p.osHideTitle;
-        this._osHideBadge = !!p.osHideBadge;
-        this._osHidePortLabel = !!p.osHidePortLabel;
+        delete p.osHideTitle;
+        delete p.osHideBadge;
+        delete p.osHidePortLabel;
         rebuildUI(this);
         syncOutputPorts(this); // 兜底：确保端口数与 channel_count 匹配
         syncActiveValue(this); // 恢复 active_value
-        if (this._osHideTitle || this._osHideBadge || this._osHidePortLabel) {
-            applyNodeDisplay(this, syncOutputPorts, updateOutputLabel);
-        }
         node._osTimers = node._osTimers || [];
         node._osTimers.push(setTimeout(() => {
             if (!this || this.is_removed || !this.graph) return;
@@ -1497,6 +1440,8 @@ app.registerExtension({
                 document.head.appendChild(link);
             }
         };
+        // 清理旧版本可能遗留的节点隐藏样式，功能已移除。
+        document.getElementById("wosai-os-dom-hide")?.remove();
         _loadCSS("wosai-os-slider-css", new URL("./styles/os-slider.css", import.meta.url).href);
         _loadCSS("wosai-os-slider-panel-css", new URL("./styles/os-slider-panel.css", import.meta.url).href);
         _loadCSS("wosai-os-slider-hide-css", new URL("./styles/os-slider-hide.css", import.meta.url).href);
@@ -1528,25 +1473,6 @@ app.registerExtension({
                     if (node._osWidthObserver) { try { node._osWidthObserver.disconnect(); } catch (_) {} node._osWidthObserver = null; }
                     if (node._osTimers) { node._osTimers.forEach(t => clearTimeout(t)); node._osTimers = []; }
                     node._osWrap = null;
-
-                    // 恢复显示 / 颜色 / 角标等
-                    node._osHideTitle = false;
-                    node._osHideBadge = false;
-                    node._osHidePortLabel = false;
-                    if (node._osOrigColor !== undefined) {
-                        node.color = node._osOrigColor;
-                        node.bgcolor = node._osOrigBgColor;
-                        delete node._osOrigColor;
-                        delete node._osOrigBgColor;
-                    }
-                    if (node._osOrigTitleMode !== undefined) {
-                        node.title_mode = node._osOrigTitleMode;
-                        delete node._osOrigTitleMode;
-                    }
-                    if (node._osOrigBadges !== undefined) {
-                        node.badges = node._osOrigBadges;
-                        delete node._osOrigBadges;
-                    }
                     try { updateOutputLabel(node); } catch (_) { /* 节点可能已部分销毁，尽力而为 */ }
                     const instancePatch = node.__wosaiOmniInstancePatch;
                     if (instancePatch) {

@@ -974,7 +974,6 @@ app.registerExtension({
             for (const node of graph.nodes) {
                 const g = node._gradient;
                 if (!g) continue;
-                if (node._osHideTitle) continue;   // 被 OmniSlider 隐藏的节点不生成渐变规则，让隐藏生效
                 const isSplit = g.mode === 'split' && g.title && g.body;
 
                 let titleGrad, bodyGrad, unifiedGrad;
@@ -1008,7 +1007,7 @@ app.registerExtension({
 
             // 一次性 inline style 写入（辅助覆盖 Vue 内联 style，尤其对启动时已渲染的节点立即生效）
             for (const node of graph.nodes) {
-                if (node._gradient && !node._osHideTitle) {
+                if (node._gradient) {
                     applyGradientToNode(node);
                     _appliedGrad.add(node.id);
                 } else if (_appliedGrad.has(node.id)) {
@@ -1020,16 +1019,12 @@ app.registerExtension({
             // 兜底：Vue 异步渲染后可能替换 DOM，RAF 后重试
             requestAnimationFrame(() => {
                 for (const node of graph.nodes) {
-                    if (node._gradient && !node._osHideTitle) applyGradientToNode(node, 2);
+                    if (node._gradient) applyGradientToNode(node, 2);
                 }
             });
         }
         _refreshDOMGradients = refreshDOMGradients;
         _refreshDOMTitleStyles = refreshDOMTitleStyles;
-        // 暴露给 OmniSlider：隐藏/显示切换后调用，使 node-color 重新评估渐变
-        //   （隐藏时清渐变让隐藏生效，显示时恢复渐变）。
-        try { window.__wosaiColorRefresh = refreshDOMGradients; } catch (_) {}
-
                 // 单色模式 DOM 写入（Nodes 2.0 下渐变/单色必须都走 inline style）──
         //   Nodes 2.0 Vue 组件通过 --component-node-header / --component-node-background CSS 变量渲染颜色。
         //   setColorOption() 理论上触发 Vue 响应式更新这些变量，但实际在部分场景下不可靠，
@@ -1042,7 +1037,6 @@ app.registerExtension({
             for (const node of graph.nodes) {
                 // 渐变节点由 refreshDOMGradients 负责，此处不重复处理
                 if (node._gradient) continue;
-                if (node._osHideTitle) continue;
 
                 const container = document.querySelector(`[data-node-id="${node.id}"]`);
                 if (!container) continue;
@@ -1132,7 +1126,7 @@ app.registerExtension({
         // ── Nodes 2.0 DOM 标题样式注入 ──
         // Classic 模式走 Canvas redrawTitleText，Nodes 2.0 走 DOM 注入 + JS inline style
         //
-        // 完整 DOM（从编译后 GraphView.js + NodeHeader.vue 确认）：
+        // 完整 DOM（从当前 Nodes 2.0 运行时确认）：
         //   [data-node-id="N"] (tabindex=0, position:absolute)
         //     └── [data-testid="node-inner-wrapper"] (flex flex-col)
         //           ├── [data-testid="node-header-N"] (lg-node-header)
@@ -1140,22 +1134,22 @@ app.registerExtension({
         //           │           └── .relative .mr-auto .flex ...
         //           │                 └── [data-testid="node-title"] (flex items-center flex-1)
         //           │                       └── div.flex-1.truncate    ← overflow:hidden
-        //           │                             └── .editable-text.inline
-        //           │                                 非编辑: <span>
+        //           │                             └── span.editable-text ← 文本直接挂在该元素
         //           │                                 编辑: <input data-testid="node-title-input">
         //           └── [data-testid="node-body-N"]
         //
-        // 关键：.editable-text 在 EditableText 组件内部，Vue v-if 切换时销毁重建 DOM。
-        //       但 CSS stylesheet 规则不依赖 DOM 实例，新元素自动匹配。
+        // 关键：当前版本的 `.editable-text` 本身就是标题文字节点，不再存在
+        //       旧的 `.editable-text > span` 子节点；样式和对齐必须落到该元素自身。
+        //       Vue v-if 切换会销毁重建 DOM，但 CSS 规则不依赖 DOM 实例。
         //
-        // 策略（字体/颜色）：CSS stylesheet 注入 → 已证实在 Nodes 2.0 生效
+        // 策略（字体/颜色/位置）：CSS stylesheet + inline style 双重注入
         // 策略（对齐）：放弃 text-align / justify-content / align-items
-        //   — 这三者在 ComfyUI 编译 CSS 中全部被针对性覆盖（已验证 v5-v12）
+        //   — 这三者在 ComfyUI 编译 CSS 中会被针对性覆盖
         //   — 改用 margin auto：flex 容器内 margin auto 会吸收剩余空间
         //     左对齐: margin-right: auto; margin-left: 0
         //     居中:   margin-left: auto; margin-right: auto
         //     右对齐: margin-left: auto; margin-right: 0
-        //   — margin 是 box-model 属性，不对应任何"对齐"CSS 属性，不可能被覆盖
+        //   — 标题元素保持内容宽度，不能设置 width:100%，否则没有剩余空间
         function refreshDOMTitleStyles() {
             // Classic 模式退出：标题由 Canvas redrawTitleText 绘制
             if (!isNodes20Mode()) return;
@@ -1208,22 +1202,21 @@ app.registerExtension({
                     `  min-width: 0 !important;\n` +
                     `}\n`;
 
-                // 规则 2：.editable-text — margin auto 控制水平位置，同时转 flex 填满
+                // 规则 2：当前 Nodes 2.0 的标题文字节点本身就是
+                // `.editable-text`，文本直接挂在该元素上，不再存在旧的
+                // `.editable-text > span` 子节点。因此样式必须落到元素自身，
+                // 并让元素保持内容宽度，margin auto 才能吸收标题栏剩余空间。
                 css +=
                     `${sel} [data-testid="node-title"] .editable-text {\n` +
-                    `  flex: 1 1 auto !important;\n` +
-                    `  width: 100% !important;\n` +
-                    `  min-width: 0 !important;\n` +
                     `  display: flex !important;\n` +
                     `  align-items: center !important;\n` +
-                    `}\n`;
-
-                // 规则 3：span — flex item + margin auto 实现对齐（核心！）
-                // 关键：span 是 .editable-text（flex 容器）的子元素
-                // flex 子元素上 margin auto 会吸收剩余空间：
-                //   mr=auto  → 推左   ml=auto  → 推右   双 auto → 居中
-                css +=
-                    `${sel} [data-testid="node-title"] .editable-text span {\n` +
+                    `  flex: 0 1 auto !important;\n` +
+                    `  width: auto !important;\n` +
+                    `  max-width: 100% !important;\n` +
+                    `  min-width: 0 !important;\n` +
+                    `  overflow: visible !important;\n` +
+                    `  white-space: nowrap !important;\n` +
+                    `  line-height: 1.1 !important;\n` +
                     `  font-size: ${fontSize}px !important;\n` +
                     `  color: ${color} !important;\n` +
                     `  font-weight: ${weight} !important;\n` +
@@ -1232,9 +1225,26 @@ app.registerExtension({
                     `  transform: translate(${tx}px, ${ty}px) !important;\n` +
                     `}\n`;
 
-                // 规则 4：编辑模式 <input> — margin auto + 字体颜色
+                // 兼容旧版 DOM：若标题文字仍有嵌套 span，也同步应用样式。
+                css +=
+                    `${sel} [data-testid="node-title"] .editable-text span {\n` +
+                    `  font-size: inherit !important;\n` +
+                    `  color: inherit !important;\n` +
+                    `  font-weight: inherit !important;\n` +
+                    `  line-height: inherit !important;\n` +
+                    `}\n`;
+
+                // 规则 3：编辑模式 <input> — 与普通标题使用同一套布局和字体。
                 css +=
                     `${sel} [data-testid="node-title"] [data-testid="node-title-input"] {\n` +
+                    `  display: flex !important;\n` +
+                    `  align-items: center !important;\n` +
+                    `  flex: 0 1 auto !important;\n` +
+                    `  width: auto !important;\n` +
+                    `  max-width: 100% !important;\n` +
+                    `  min-width: 0 !important;\n` +
+                    `  white-space: nowrap !important;\n` +
+                    `  line-height: 1.1 !important;\n` +
                     `  font-size: ${fontSize}px !important;\n` +
                     `  color: ${color} !important;\n` +
                     `  font-weight: ${weight} !important;\n` +
@@ -1270,6 +1280,28 @@ app.registerExtension({
                 const align = ts.align || 'left';
                 const ml = align === 'right' ? 'auto' : (align === 'center' ? 'auto' : '0');
                 const mr = align === 'left' ? 'auto' : (align === 'center' ? 'auto' : '0');
+                const fontSize = Math.max(8, Math.min(32, ts.size || 14));
+                const color = ts.color || 'var(--ws-text-on-accent)';
+                const weight = ts.weight || 'normal';
+                const transform = `translate(${ts.x || 0}px, ${ts.y || 0}px)`;
+                const applyTextStyle = (element, { input = false } = {}) => {
+                    element.style.setProperty('display', 'flex', 'important');
+                    element.style.setProperty('align-items', 'center', 'important');
+                    element.style.setProperty('flex', '0 1 auto', 'important');
+                    element.style.setProperty('width', 'auto', 'important');
+                    element.style.setProperty('max-width', '100%', 'important');
+                    element.style.setProperty('min-width', '0', 'important');
+                    element.style.setProperty('overflow', 'visible', 'important');
+                    element.style.setProperty('white-space', 'nowrap', 'important');
+                    element.style.setProperty('line-height', '1.1', 'important');
+                    element.style.setProperty('font-size', `${fontSize}px`, 'important');
+                    element.style.setProperty('color', color, 'important');
+                    element.style.setProperty('font-weight', weight, 'important');
+                    element.style.setProperty('margin-left', ml, 'important');
+                    element.style.setProperty('margin-right', mr, 'important');
+                    element.style.setProperty('transform', transform, 'important');
+                    if (input) element.style.setProperty('padding', '0', 'important');
+                };
 
                 const container = document.querySelector(`[data-node-id="${node.id}"]`);
                 if (!container) continue;
@@ -1290,15 +1322,10 @@ app.registerExtension({
                     }
                 }
 
-                // .editable-text → flex 容器（撑满）
+                // .editable-text 是当前 Nodes 2.0 的标题文字节点本身：
+                // 保持内容宽度，让 margin auto 在 truncate 容器内吸收剩余空间。
                 const et = container.querySelector('[data-testid="node-title"] .editable-text');
-                if (et) {
-                    et.style.setProperty('display', 'flex', 'important');
-                    et.style.setProperty('align-items', 'center', 'important');
-                    et.style.setProperty('flex', '1 1 auto', 'important');
-                    et.style.setProperty('width', '100%', 'important');
-                    et.style.setProperty('min-width', '0', 'important');
-                }
+                if (et) applyTextStyle(et);
 
                 // .truncate → flex 容器（撑满）
                 const trunc = container.querySelector('[data-testid="node-title"] > .truncate');
@@ -1311,19 +1338,18 @@ app.registerExtension({
                     trunc.style.setProperty('min-width', '0', 'important');
                 }
 
-                // span — flex item, margin auto 吸收剩余空间
+                // 兼容旧版 DOM 的嵌套 span，仅同步字体继承，避免覆盖父级对齐。
                 const span = container.querySelector('[data-testid="node-title"] .editable-text span');
                 if (span) {
-                    span.style.setProperty('margin-left', ml, 'important');
-                    span.style.setProperty('margin-right', mr, 'important');
+                    span.style.setProperty('font-size', 'inherit', 'important');
+                    span.style.setProperty('color', 'inherit', 'important');
+                    span.style.setProperty('font-weight', 'inherit', 'important');
+                    span.style.setProperty('line-height', 'inherit', 'important');
                 }
 
-                // input — margin auto 对齐
+                // input — 与普通标题使用同一套布局和字体。
                 const input = container.querySelector('[data-testid="node-title"] [data-testid="node-title-input"]');
-                if (input) {
-                    input.style.setProperty('margin-left', ml, 'important');
-                    input.style.setProperty('margin-right', mr, 'important');
-                }
+                if (input) applyTextStyle(input, { input: true });
             }
         }
         _applyTitleAlignInline = applyTitleAlignInline;
@@ -1427,28 +1453,6 @@ app.registerExtension({
             ctx.restore();
         }
 
-        // ── 公共：OmniSlider 精简模式画布层隐藏（drawNodeShape/drawNode 共用）──
-        //   还原上一帧清空的角标 → 按需清空 badges → 隐藏标题时设透明色。
-        //   返回 true 表示调用方应跳过原生绘制（return）。
-        function _applyOmniHide(node) {
-            if (!node || node.type !== "WOSAI_OmniSlider") return false;
-            // 每帧先还原上一帧清空的角标，再按需清空 → 关闭开关后角标自动恢复
-            if (node._osOrigBadges !== undefined) {
-                node.badges = node._osOrigBadges;
-                node._osOrigBadges = undefined;
-            }
-            if (node._osHideBadge && Array.isArray(node.badges) && node.badges.length) {
-                node._osOrigBadges = node.badges;
-                node.badges = [];   // 本帧清空，后续就画不出 WOSAI 角标
-            }
-            if (node._osHideTitle) {
-                node.bgcolor = getWOSAIVar('--ws-nc-transparent');
-                node.color = getWOSAIVar('--ws-nc-transparent-white');
-                return true;   // 调用方跳过标题栏+节点体背景；端口由父级 drawNode 后续绘制
-            }
-            return false;
-        }
-
         // ── 公共：8 方向线性渐变端点（drawNodeShape/drawNode 共用，消除 pts 字典重复）──
         function _gradPts(w, h, th) {
             return {
@@ -1472,9 +1476,6 @@ app.registerExtension({
         // 因此 globalAlpha=0 trick 可安全地让原始 drawNodeShape 绘制透明，不影响 slots/widgets
         function makeDrawShapeWrapper(origFn) {
             return function(node, ctx, size, fgcolor, bgcolor, selected, mouseOver) {
-                // ── WOSAI OmniSlider 精简模式：隐藏标题 / 画布角标 ────────────────
-                //   统一在此唯一的 drawNodeShape wrapper 处理，避免与 omni 双钩子冲突。
-                if (_applyOmniHide(node)) return;
                 // ── 折叠态：交还原生绘制（折叠胶囊宽度 = _collapsed_width），避免自绘渐变/标题用整宽导致右侧颜色溢出不缩 ──
                 if (node.flags?.collapsed) { origFn.call(this, node, ctx, size, fgcolor, bgcolor, selected, mouseOver); return; }
                 // ── 无渐变：正常绘制纯色背景，如有自定义标题样式则事后重绘文字 ──
@@ -1555,11 +1556,6 @@ app.registerExtension({
         // drawNode wrapper（兜底：drawNodeShape 不存在时使用）
         function makeDrawNodeWrapper(origDrawNode) {
             return function(node, ctx) {
-                // WOSAI OmniSlider 精简模式兜底（旧版无 drawNodeShape）：复用公共隐藏逻辑
-                if (node && node.type === "WOSAI_OmniSlider" && _applyOmniHide(node)) {
-                    try { node.onDrawBackground?.(ctx); } catch (_) {}
-                    return;
-                }
                 if (node._wgradDrawing) return origDrawNode.call(this, node, ctx);
                 // 折叠态：交还原生绘制（避免自绘渐变用整宽，折叠后右侧颜色不缩）
                 if (node.flags?.collapsed) return origDrawNode.call(this, node, ctx);
@@ -1901,9 +1897,6 @@ app.registerExtension({
         if (gradStyle) gradStyle.remove();
         const titleStyle = document.getElementById('wosai-title-styles');
         if (titleStyle) titleStyle.remove();
-
-        // 清理暴露给 OmniSlider 的全局刷新入口
-        try { delete window.__wosaiColorRefresh; } catch (_) {}
 
         // 重置模块级刷新引用
         _refreshDOMGradients = null;

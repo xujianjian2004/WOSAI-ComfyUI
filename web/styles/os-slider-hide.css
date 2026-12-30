@@ -1,18 +1,9 @@
 /* ══════════════════════════════════════════════════════════════════════
-   os-slider-hide.css — OmniSlider 隐藏模式开关（面板/角标/端口）
-   从 os-slider.css 拆分，设计令牌见 wosai-variables.css
+   os-slider-hide.css — OmniSlider 面板布局与控件样式
+   设计令牌见 wosai-variables.css
    ══════════════════════════════════════════════════════════════════════ */
 
-/* === Node display toggles (隐藏标题 / 隐藏角标) === */
-.os-display-section {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--ws-os-display-section-gap);
-  padding: var(--ws-os-row-padding-y);
-  background: transparent;
-  border-radius: var(--ws-radius-md);
-}
+/* === 面板行布局 === */
 .os-display-row {
   display: flex;
   align-items: center;
@@ -104,9 +95,6 @@
   padding: var(--ws-os-seg-btn-padding-sm);
   font-size: var(--ws-text-sm);
 }
-.os-panel .os-seg.os-seg-hide { gap: var(--ws-gap); }
-.os-panel .os-seg.os-seg-hide .os-seg-btn { padding: var(--ws-os-seg-btn-padding-sm); font-size: var(--ws-text-sm); }   /* 与浮点/整数(os-seg-compact)完全同尺寸 */
-
 /* iOS-style toggle switch */
 .os-toggle {
   position: relative;
