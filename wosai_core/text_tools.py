@@ -108,18 +108,39 @@ def render_template(
     def _resolve(text: str, level: int) -> str:
         if level >= depth:
             return text
-
-        def _replace(match: re.Match[str]) -> str:
+        parts: list[str] = []
+        used = 0
+        pos = 0
+        for match in _SLOT.finditer(text):
+            literal = text[pos:match.start()]
+            room = MAX_TEXT_LEN - used
+            if len(literal) >= room:
+                parts.append(literal[:room])
+                return "".join(parts)
+            parts.append(literal)
+            used += len(literal)
             index = int(match.group(1))
-            if index < 1 or index > len(slots):
-                return match.group(0)
-            value = slots[index - 1]
-            if value is None:
-                return ""
-            replacement = "" if isinstance(value, (list, tuple)) else str(value)
-            return _resolve(replacement[:MAX_TEXT_LEN], level + 1)
-
-        return _SLOT.sub(_replace, text)
+            if 1 <= index <= len(slots):
+                value = slots[index - 1]
+                if value is None or isinstance(value, (list, tuple)):
+                    replacement = ""
+                else:
+                    # Cap every recursive expansion at MAX_TEXT_LEN. A slot that
+                    # expands to many copies of another slot otherwise grows
+                    # exponentially across depth levels.
+                    replacement = _resolve(str(value)[:MAX_TEXT_LEN], level + 1)
+            else:
+                replacement = match.group(0)
+            room = MAX_TEXT_LEN - used
+            if len(replacement) >= room:
+                parts.append(replacement[:room])
+                return "".join(parts)
+            parts.append(replacement)
+            used += len(replacement)
+            pos = match.end()
+        tail = text[pos:]
+        parts.append(tail[:max(0, MAX_TEXT_LEN - used)])
+        return "".join(parts)
 
     return _resolve(source, 0)
 

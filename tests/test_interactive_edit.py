@@ -150,6 +150,16 @@ class InteractiveSessionTests(unittest.TestCase):
         self.assertTrue(store.submit("5", {"x": 1}))
         self.assertEqual(store.wait("5", timeout=0.1), {"x": 1})
 
+    def test_recreating_a_node_id_releases_the_previous_waiter(self):
+        store = InteractiveSessionStore()
+        previous = store.create("6", {"v": 1})
+        current = store.create("6", {"v": 2})
+        self.assertTrue(previous.cancelled)
+        self.assertTrue(previous.event.is_set())
+        self.assertTrue(store.submit("6", {"v": 2}))
+        self.assertEqual(store.wait("6", timeout=0.1), {"v": 2})
+        self.assertIsNot(current, previous)
+
     def test_saved_crop_cache_is_bounded_lru(self):
         from nodes import interactive_crop as module
         module._SAVED.clear()

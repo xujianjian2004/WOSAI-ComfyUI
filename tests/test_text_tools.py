@@ -51,6 +51,15 @@ class TextToolsTests(unittest.TestCase):
         self.assertEqual(render_template("@1", ("@1",)), "@1")
         self.assertTrue(len(render_template("@1", ("x" * 100000,))) <= 65536)
 
+    def test_template_output_and_recursive_expansion_are_bounded(self):
+        # Each level multiplies by 8; unbounded recursion would allocate billions
+        # of characters before the depth limit stops it.
+        expansion = render_template("@1", ("@1" * 8,))
+        self.assertLessEqual(len(expansion), 65536)
+        self.assertEqual(expansion[:2], "@1")
+        long_literal = render_template("a" * 70000, ())
+        self.assertEqual(len(long_literal), 65536)
+
     def test_select_prompt_clamps_and_rejects_empty(self):
         self.assertEqual(select_prompt(["a", "b"], 99), ("b", 1, 2))
         self.assertEqual(select_prompt(["a", "b"], -5), ("a", 0, 2))

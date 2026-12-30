@@ -41,6 +41,12 @@ class InteractiveSessionStore:
         key = str(node_id)
         session = InteractiveSession(node_id=key, payload=dict(payload))
         with self._lock:
+            previous = self._sessions.get(key)
+            if previous is not None and not previous.event.is_set():
+                # A new run owns this node id now; release the old waiter instead
+                # of leaving it blocked until the default timeout.
+                previous.cancelled = True
+                previous.event.set()
             self._sessions[key] = session
         return session
 
@@ -100,7 +106,9 @@ def emit_event(name: str, payload: dict[str, Any]) -> None:
         instance = getattr(PromptServer, "instance", None)
         if instance and hasattr(instance, "send_sync"):
             instance.send_sync(name, payload)
-    except ImportError:
+    except Exception:
+        # Preview events are best-effort; a closed loop or missing server must
+        # never fail the node execution that produced the image.
         pass
 
 
