@@ -37,7 +37,6 @@ app.registerExtension({
         const generation = ++_rhGeneration;
         _rhUninstalled = false;
         const isCurrent = () => !_rhUninstalled && generation === _rhGeneration;
-        console.log("%c WOSAI 运行高亮 已加载 ", "background: CanvasText; color: Canvas");
 
         const coerceBool = (value, fallback) => {
             if (value === true || value === "true" || value === 1 || value === "1") return true;

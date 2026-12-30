@@ -4,21 +4,15 @@
 功能：根据布尔条件在 true_input / false_input 之间切换输出；
       当 condition 未连接时，由 Default_Input 开关决定回落到哪一路。
 """
-import logging
 from typing import Optional
 
 from wosai_core.config import CATEGORY_PREFIX
 
-logger = logging.getLogger(__name__)
-logger.debug("[WOSAI] LogicSwitch 已加载")
 
-
-# Helper class and instance from ComfyUI-LogicUtils/autonode.py
-# to mimic their generic type handling
+# Helper class from ComfyUI-LogicUtils/autonode.py for wildcard type checks.
 class AllTrue(str):
     def __init__(self, representation=None) -> None:
         self.repr = representation
-        pass
 
     def __ne__(self, __value: object) -> bool:
         return False

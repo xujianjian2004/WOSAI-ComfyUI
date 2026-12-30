@@ -131,7 +131,6 @@ class WosaiSaveNode {
         this.injectCSS();
         this.setupDragDrop();
         this.setupKeyboardShortcut();
-        console.log("[SaveNode] loaded successfully");
     }
 
     /* ---------- 快捷键呼出/收起面板 ---------- */
