@@ -174,5 +174,107 @@
       "prompt_cn": { "name": "中文提示词" },
       "prompt_en": { "name": "英文提示词" }
     }
+  },
+  "WOSAI_BatchLoadImages": {
+    "display_name": "批量加载图片",
+    "category": "🟠 WOSAI Studio / 图像",
+    "description": "将列表中的输入图片加载为一个批次，或按序号选取单张图片。",
+    "inputs": {
+      "image_list": { "name": "图片列表", "tooltip": "每行一个输入图片路径，由面板维护" },
+      "max_images": { "name": "最大图片数", "tooltip": "限制加载数量；0 表示加载全部" },
+      "mode": { "name": "模式", "tooltip": "batch 加载全部选中图片；single 按序号选取" },
+      "index": { "name": "序号", "tooltip": "single 模式下的图片序号，从 0 开始" }
+    },
+    "outputs": {
+      "images": { "name": "图像批次" },
+      "filenames": { "name": "文件名" }
+    }
+  },
+  "WOSAI_PromptQueue": {
+    "display_name": "提示词队列",
+    "category": "🟠 WOSAI Studio / 提示词",
+    "description": "从可编辑队列或上游文本列表中按序号选取一条提示词。",
+    "inputs": {
+      "prompts_json": { "name": "提示词数据", "tooltip": "由队列面板维护的序列化提示词列表" },
+      "index": { "name": "序号", "tooltip": "提示词序号，从 0 开始" },
+      "prompts": { "name": "上游提示词", "tooltip": "可选上游文本列表；连接后覆盖本地队列" }
+    },
+    "outputs": {
+      "prompt": { "name": "提示词" },
+      "index": { "name": "序号" },
+      "total": { "name": "总数" }
+    }
+  },
+  "WOSAI_TextList": {
+    "display_name": "文本列表",
+    "category": "🟠 WOSAI Studio / 提示词",
+    "description": "将最多四路上游文本合并为一个文本列表。",
+    "inputs": {
+      "text1": { "name": "文本 1" },
+      "text2": { "name": "文本 2" },
+      "text3": { "name": "文本 3" },
+      "text4": { "name": "文本 4" }
+    },
+    "outputs": {
+      "texts": { "name": "文本列表" }
+    }
+  },
+  "WOSAI_SplitLines": {
+    "display_name": "按行拆分",
+    "category": "🟠 WOSAI Studio / 提示词",
+    "description": "将多行文本拆分为干净的文本列表。",
+    "inputs": {
+      "text": { "name": "文本" },
+      "ignore_empty": { "name": "忽略空行" },
+      "trim": { "name": "去除首尾空白" },
+      "split_escaped_newline": { "name": "拆分转义换行" },
+      "split_html_br": { "name": "拆分 HTML 换行" }
+    },
+    "outputs": {
+      "texts": { "name": "文本列表" }
+    }
+  },
+  "WOSAI_LoadVideoUpload": {
+    "display_name": "加载视频（上传）",
+    "category": "🟠 WOSAI Studio / 视频",
+    "description": "上传本地视频并加载帧、音频以及源视频与加载结果信息。",
+    "inputs": {
+      "video": { "name": "视频", "tooltip": "输入视频文件；可拖拽或点击面板上传" },
+      "force_rate": { "name": "强制帧率", "tooltip": "0 表示保持源帧率" },
+      "custom_width": { "name": "自定义宽度", "tooltip": "0 表示保持源宽度" },
+      "custom_height": { "name": "自定义高度", "tooltip": "0 表示保持源高度" },
+      "frame_load_cap": { "name": "最大加载帧数", "tooltip": "0 表示加载全部帧" },
+      "skip_first_frames": { "name": "跳过开头帧数" },
+      "select_every_nth": { "name": "每 N 帧取一帧" },
+      "preview_fps": { "name": "预览帧率", "tooltip": "无法探测元数据时使用的回退帧率" },
+      "delete_after_load": { "name": "加载后删除", "tooltip": "加载成功后删除上传的视频" }
+    },
+    "outputs": {
+      "images": { "name": "图像批次" },
+      "frame_count": { "name": "帧数" },
+      "audio": { "name": "音频" },
+      "video_info": { "name": "视频信息" },
+      "vhs_video_info": { "name": "VHS 视频信息" }
+    }
+  },
+  "WOSAI_VideoInfo": {
+    "display_name": "视频信息",
+    "category": "🟠 WOSAI Studio / 视频",
+    "description": "将视频加载器输出的源视频与加载结果信息拆分为独立输出。",
+    "inputs": {
+      "video_info": { "name": "视频信息", "tooltip": "连接加载视频（上传）的视频信息输出" }
+    },
+    "outputs": {
+      "source_fps": { "name": "源帧率" },
+      "source_frame_count": { "name": "源总帧数" },
+      "source_duration": { "name": "源时长" },
+      "source_width": { "name": "源宽度" },
+      "source_height": { "name": "源高度" },
+      "loaded_fps": { "name": "加载帧率" },
+      "loaded_frame_count": { "name": "加载帧数" },
+      "loaded_duration": { "name": "加载时长" },
+      "loaded_width": { "name": "加载宽度" },
+      "loaded_height": { "name": "加载高度" }
+    }
   }
 }

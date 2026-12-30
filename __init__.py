@@ -55,6 +55,13 @@ try:
 except Exception as e:
     print(f"[WOSAI-ComfyUI] device info API unavailable: {e}")
 
+# ── Video metadata API (/wosai/video_metadata) ──
+try:
+    from wosai_core.video_load import setup_routes as _setup_video_metadata
+    _setup_video_metadata()
+except Exception as e:
+    print(f"[WOSAI-ComfyUI] video metadata API unavailable: {e}")
+
 # ── CanvasNote 已迁出为独立插件（ComfyUI-Title-Memo），不再内置于 WOSAI。
 #    SizeSelect 保留 V1 / Nodes 2.0 V3 双实现；OmniSlider 仍为 V1，
 #    因其 hidden-widget 序列化依赖 V1 INPUT_TYPES。

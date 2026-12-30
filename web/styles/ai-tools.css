@@ -1,0 +1,261 @@
+/* Migrated AI tools: batch image loader, prompt queue, video upload loader. */
+
+.wosai-ai-panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ws-gap-sm);
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--ws-gap);
+  overflow: hidden;
+  color: var(--ws-text);
+  font-family: var(--ws-font-family);
+  font-size: var(--ws-text-base);
+  background: var(--ws-surface-2);
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius);
+}
+
+.wosai-ai-panel *,
+.wosai-ai-panel *::before,
+.wosai-ai-panel *::after {
+  box-sizing: border-box;
+}
+
+.wosai-ai-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ws-gap-xs);
+  min-width: 0;
+}
+
+.wosai-ai-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ws-gap-2xs);
+  min-height: var(--ws-btn-h-xs);
+  padding: var(--ws-btn-padding-sm);
+  color: var(--ws-text);
+  font: inherit;
+  font-size: var(--ws-text-sm);
+  line-height: 1;
+  background: var(--ws-surface-raised);
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius-sm);
+  cursor: pointer;
+  transition: border-color var(--ws-transition-fast), background var(--ws-transition-fast);
+}
+
+.wosai-ai-btn:hover {
+  background: var(--ws-accent-dim);
+  border-color: var(--ws-accent);
+}
+
+.wosai-ai-btn--danger {
+  color: var(--ws-danger);
+  border-color: var(--ws-danger);
+}
+
+.wosai-ai-btn--danger:hover {
+  background: var(--ws-danger-bg);
+  border-color: var(--ws-danger);
+}
+
+.wosai-ai-info {
+  color: var(--ws-text-secondary);
+  font-size: var(--ws-text-sm);
+  line-height: 1.4;
+}
+
+.wosai-ai-drop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--ws-btn-h);
+  padding: var(--ws-gap);
+  color: var(--ws-text-secondary);
+  font-size: var(--ws-text-sm);
+  text-align: center;
+  background: var(--ws-surface-3);
+  border: var(--ws-border-width-thin) dashed var(--ws-border);
+  border-radius: var(--ws-radius);
+  cursor: pointer;
+  transition: border-color var(--ws-transition-fast), background var(--ws-transition-fast);
+}
+
+.wosai-ai-drop.is-dragover {
+  background: var(--ws-accent-dim);
+  border-color: var(--ws-accent);
+}
+
+.wosai-ai-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--ws-ai-thumb-min), 1fr));
+  gap: var(--ws-gap-sm);
+  max-height: var(--ws-ai-grid-max-h);
+  padding: var(--ws-gap-xs);
+  overflow: auto;
+  background: var(--ws-surface-3);
+  border: var(--ws-border-width-thin) solid var(--ws-border-muted);
+  border-radius: var(--ws-radius-sm);
+}
+
+.wosai-ai-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ws-gap-xs);
+  min-width: 0;
+  padding: var(--ws-gap-xs);
+  background: var(--ws-surface);
+  border: var(--ws-border-width-thin) solid var(--ws-border-muted);
+  border-radius: var(--ws-radius-sm);
+}
+
+.wosai-ai-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ws-gap-xs);
+  min-width: 0;
+}
+
+.wosai-ai-index {
+  color: var(--ws-text-secondary);
+  font-size: var(--ws-text-xs);
+}
+
+.wosai-ai-thumb {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: var(--ws-surface-3);
+  border: var(--ws-border-width-thin) solid var(--ws-border-muted);
+  border-radius: var(--ws-radius-sm);
+}
+
+.wosai-ai-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.wosai-ai-del {
+  position: absolute;
+  top: var(--ws-gap-2xs);
+  right: var(--ws-gap-2xs);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ws-ai-icon-size);
+  height: var(--ws-ai-icon-size);
+  padding: 0;
+  color: var(--ws-text-on-accent);
+  font: inherit;
+  font-size: var(--ws-text-base);
+  line-height: 1;
+  background: var(--ws-danger);
+  border: none;
+  border-radius: var(--ws-radius-sm);
+  cursor: pointer;
+}
+
+.wosai-ai-label {
+  overflow: hidden;
+  color: var(--ws-text-secondary);
+  font-size: var(--ws-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wosai-ai-empty {
+  grid-column: 1 / -1;
+  padding: var(--ws-gap);
+  color: var(--ws-text-muted);
+  font-size: var(--ws-text-sm);
+  text-align: center;
+}
+
+.wosai-ai-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ws-gap-sm);
+  max-height: var(--ws-ai-list-max-h);
+  padding: var(--ws-gap-xs);
+  overflow: auto;
+  background: var(--ws-surface-3);
+  border: var(--ws-border-width-thin) solid var(--ws-border-muted);
+  border-radius: var(--ws-radius-sm);
+}
+
+.wosai-ai-textarea {
+  width: 100%;
+  min-height: var(--ws-ai-editor-height);
+  padding: var(--ws-gap-xs);
+  color: var(--ws-text);
+  font: inherit;
+  font-size: var(--ws-text-sm);
+  line-height: 1.45;
+  background: var(--ws-surface);
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius-sm);
+  outline: none;
+  resize: vertical;
+}
+
+.wosai-ai-textarea:focus {
+  border-color: var(--ws-accent);
+}
+
+.wosai-ai-textarea::placeholder {
+  color: var(--ws-text-placeholder);
+}
+
+.wosai-ai-video-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: var(--ws-ai-video-height);
+  overflow: hidden;
+  background: var(--ws-surface-3);
+  border-radius: var(--ws-radius-sm);
+}
+
+.wosai-ai-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--ws-surface-3);
+}
+
+.wosai-ai-video-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--ws-gap-sm);
+  min-width: 0;
+}
+
+.wosai-ai-play {
+  flex: 0 0 auto;
+  min-width: var(--ws-btn-h-sm);
+}
+
+.wosai-ai-frame {
+  min-width: var(--ws-ai-thumb-min);
+  color: var(--ws-text-secondary);
+  font-size: var(--ws-text-sm);
+  white-space: nowrap;
+}
+
+.wosai-ai-seek {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--ws-ai-seek-height);
+  accent-color: var(--ws-accent);
+}

@@ -34,10 +34,13 @@
     "web/size-select.js?v=13",
     "web/preset-prompt.js?v=17",
     "web/reset-defaults.js?v=3",
-    "web/device-info.js?v=22"
+    "web/device-info.js?v=22",
+    "web/batch-load-images.js?v=1",
+    "web/prompt-queue.js?v=1",
+    "web/video-load.js?v=1"
   ],
   "css": [
-    "web/styles/wosai-variables.css?v=39",
+    "web/styles/wosai-variables.css?v=40",
     "web/styles/wosai-theme.css?v=4",
     "web/styles/os-slider.css?v=1",
     "web/styles/os-slider-panel.css?v=1",
@@ -51,7 +54,8 @@
     "web/styles/selector.css?v=5",
     "web/styles/media-tools.css?v=24",
     "web/styles/preset-prompt.css?v=52",
-    "web/styles/device-info.css?v=13"
+    "web/styles/device-info.css?v=13",
+    "web/styles/ai-tools.css?v=1"
   ],
   "tags": [
     "canvas",

@@ -467,5 +467,49 @@
     "selector": "Target widget",
     "includeName": "Include name",
     "includeExtension": "Keep extension"
+  },
+  "batchLoadImages": {
+    "selectImages": "Select Images",
+    "addImages": "Add Images",
+    "selectFolder": "Select Folder",
+    "queueAll": "Queue All",
+    "queueCurrent": "Queue Current",
+    "clear": "Clear",
+    "selected": "Images",
+    "dropHint": "Drop images here or use the buttons above",
+    "empty": "No images selected",
+    "delete": "Remove",
+    "uploadFailed": "Image upload failed"
+  },
+  "promptQueue": {
+    "add": "Add",
+    "importSplit": "Import TXT",
+    "importSingle": "Append TXT",
+    "importFolder": "Import Folder",
+    "queueAll": "Queue All",
+    "queueCurrent": "Queue Current",
+    "clear": "Clear",
+    "delete": "Delete",
+    "count": "Prompts",
+    "dropHint": "Drop .txt files here",
+    "empty": "No prompts yet",
+    "placeholder": "Prompt",
+    "importFailed": "Failed to read TXT files",
+    "queueFailed": "Queue failed"
+  },
+  "videoLoad": {
+    "dropHint": "Drop video here or click to upload",
+    "uploading": "Uploading...",
+    "uploadFailed": "Video upload failed",
+    "playPause": "Play / Pause",
+    "setStart": "Set Start",
+    "setEnd": "Set End",
+    "resetRange": "Reset Range",
+    "file": "File",
+    "empty": "No video selected",
+    "output": "Output",
+    "fps": "FPS",
+    "frames": "Frames",
+    "range": "Range"
   }
 }

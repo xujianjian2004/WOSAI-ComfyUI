@@ -161,6 +161,6 @@ test("入口版本号随内容递增", () => {
     assert.match(ext, /web\/layout-toolkit\.js\?v=17/);
     // 预览样式与基准线规则删减，入口版本必须随之递增
     assert.match(ext, /web\/styles\/layout-toolkit\.css\?v=32/);
-    // 令牌文件删掉 guide-width，必须同步 dom-widget.js 的预加载版本
-    assert.match(ext, /web\/styles\/wosai-variables\.css\?v=39/);
+    // 令牌文件新增 AI 工具尺寸变量，必须同步 dom-widget.js 的预加载版本
+    assert.match(ext, /web\/styles\/wosai-variables\.css\?v=40/);
 });

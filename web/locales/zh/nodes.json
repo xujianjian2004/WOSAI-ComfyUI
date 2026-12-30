@@ -467,5 +467,49 @@
     "selector": "目标控件",
     "includeName": "包含名称",
     "includeExtension": "保留扩展名"
+  },
+  "batchLoadImages": {
+    "selectImages": "选择图片",
+    "addImages": "添加图片",
+    "selectFolder": "选择文件夹",
+    "queueAll": "逐条入队",
+    "queueCurrent": "入队当前",
+    "clear": "清空",
+    "selected": "已选图片",
+    "dropHint": "拖拽图片到此面板，或使用上方按钮",
+    "empty": "尚未选择图片",
+    "delete": "移除",
+    "uploadFailed": "图片上传失败"
+  },
+  "promptQueue": {
+    "add": "新增",
+    "importSplit": "导入 TXT",
+    "importSingle": "追加 TXT",
+    "importFolder": "导入文件夹",
+    "queueAll": "逐条入队",
+    "queueCurrent": "入队当前",
+    "clear": "清空",
+    "delete": "删除",
+    "count": "提示词数量",
+    "dropHint": "拖拽 txt 文件到此处",
+    "empty": "暂无提示词",
+    "placeholder": "提示词",
+    "importFailed": "读取 TXT 失败",
+    "queueFailed": "入队失败"
+  },
+  "videoLoad": {
+    "dropHint": "拖拽视频到此，或点击上传",
+    "uploading": "上传中...",
+    "uploadFailed": "视频上传失败",
+    "playPause": "播放 / 暂停",
+    "setStart": "设为起点",
+    "setEnd": "设为终点",
+    "resetRange": "重置范围",
+    "file": "文件",
+    "empty": "未选择视频",
+    "output": "输出",
+    "fps": "帧率",
+    "frames": "帧数",
+    "range": "范围"
   }
 }

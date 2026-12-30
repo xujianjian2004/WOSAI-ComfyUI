@@ -174,5 +174,107 @@
       "prompt_cn": { "name": "prompt (CN)" },
       "prompt_en": { "name": "prompt (EN)" }
     }
+  },
+  "WOSAI_BatchLoadImages": {
+    "display_name": "Batch Load Images",
+    "category": "🟠 Image",
+    "description": "Load listed input images into one batch or pick a single index.",
+    "inputs": {
+      "image_list": { "name": "Image list", "tooltip": "One input image path per line, managed by the panel" },
+      "max_images": { "name": "Max images", "tooltip": "Limit loaded images; 0 loads all" },
+      "mode": { "name": "Mode", "tooltip": "batch loads all selected images; single picks index" },
+      "index": { "name": "Index", "tooltip": "0-based image index in single mode" }
+    },
+    "outputs": {
+      "images": { "name": "images" },
+      "filenames": { "name": "filenames" }
+    }
+  },
+  "WOSAI_PromptQueue": {
+    "display_name": "Prompt Queue",
+    "category": "🟠 Prompts",
+    "description": "Pick one prompt by index from the editable queue or a connected text list.",
+    "inputs": {
+      "prompts_json": { "name": "Prompt data", "tooltip": "Serialized prompt list managed by the queue panel" },
+      "index": { "name": "Index", "tooltip": "0-based prompt index" },
+      "prompts": { "name": "Prompts", "tooltip": "Optional upstream text list; overrides the local queue" }
+    },
+    "outputs": {
+      "prompt": { "name": "prompt" },
+      "index": { "name": "index" },
+      "total": { "name": "total" }
+    }
+  },
+  "WOSAI_TextList": {
+    "display_name": "Text List",
+    "category": "🟠 Prompts",
+    "description": "Merge up to four upstream text inputs into one text list.",
+    "inputs": {
+      "text1": { "name": "Text 1" },
+      "text2": { "name": "Text 2" },
+      "text3": { "name": "Text 3" },
+      "text4": { "name": "Text 4" }
+    },
+    "outputs": {
+      "texts": { "name": "texts" }
+    }
+  },
+  "WOSAI_SplitLines": {
+    "display_name": "Split Lines",
+    "category": "🟠 Prompts",
+    "description": "Split multiline text into a clean text list.",
+    "inputs": {
+      "text": { "name": "Text" },
+      "ignore_empty": { "name": "Ignore empty" },
+      "trim": { "name": "Trim" },
+      "split_escaped_newline": { "name": "Split escaped newlines" },
+      "split_html_br": { "name": "Split HTML line breaks" }
+    },
+    "outputs": {
+      "texts": { "name": "texts" }
+    }
+  },
+  "WOSAI_LoadVideoUpload": {
+    "display_name": "Load Video (Upload)",
+    "category": "🟠 Video",
+    "description": "Upload a local video and load frames, audio, and source/loaded video info.",
+    "inputs": {
+      "video": { "name": "Video", "tooltip": "Input video file; drop or click the panel to upload" },
+      "force_rate": { "name": "Force FPS", "tooltip": "0 keeps source FPS" },
+      "custom_width": { "name": "Custom width", "tooltip": "0 keeps source width" },
+      "custom_height": { "name": "Custom height", "tooltip": "0 keeps source height" },
+      "frame_load_cap": { "name": "Frame load cap", "tooltip": "0 loads all frames" },
+      "skip_first_frames": { "name": "Skip first frames" },
+      "select_every_nth": { "name": "Select every Nth" },
+      "preview_fps": { "name": "Preview FPS", "tooltip": "Used when probing metadata is unavailable" },
+      "delete_after_load": { "name": "Delete after load", "tooltip": "Delete uploaded video after successful load" }
+    },
+    "outputs": {
+      "images": { "name": "images" },
+      "frame_count": { "name": "frame count" },
+      "audio": { "name": "audio" },
+      "video_info": { "name": "video info" },
+      "vhs_video_info": { "name": "vhs video info" }
+    }
+  },
+  "WOSAI_VideoInfo": {
+    "display_name": "Video Info",
+    "category": "🟠 Video",
+    "description": "Split source and loaded video metadata from the video loader into outputs.",
+    "inputs": {
+      "video_info": { "name": "Video info", "tooltip": "Connect Load Video (Upload) video_info output" }
+    },
+    "outputs": {
+      "source_fps": { "name": "source fps" },
+      "source_frame_count": { "name": "source frame count" },
+      "source_duration": { "name": "source duration" },
+      "source_width": { "name": "source width" },
+      "source_height": { "name": "source height" },
+      "loaded_fps": { "name": "loaded fps" },
+      "loaded_frame_count": { "name": "loaded frame count" },
+      "loaded_duration": { "name": "loaded duration" },
+      "loaded_width": { "name": "loaded width" },
+      "loaded_height": { "name": "loaded height" }
+    }
   }
 }

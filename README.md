@@ -1,6 +1,6 @@
 # WOSAI-ComfyUI
 
-WOSAI-ComfyUI v2.1.18 是穿山阅海维护的 ComfyUI 节点与画布增强扩展。它提供 15 个后端节点，以及配色、布局、连线、收藏、运行高亮和画布面板等前端增强能力。
+WOSAI-ComfyUI v2.1.18 是穿山阅海维护的 ComfyUI 节点与画布增强扩展。它提供 21 个后端节点，以及配色、布局、连线、收藏、运行高亮和画布面板等前端增强能力。
 
 ## 界面预览
 
@@ -59,6 +59,12 @@ git clone https://github.com/xujianjian2004/WOSAI-ComfyUI.git
 | `WOSAI_FirstLastFrame` | 图像 | 从图像批次中提取第一帧与最后一帧。 |
 | `WOSAI_GetWidget` | 工具 | 读取已连接目标节点的指定控件或全部控件值。 |
 | `WOSAI_PresetPromptSelector` | 提示词 | 中英文提示词预设管理；默认显示 6 个预设，支持分页、重命名、导入、导出、清空和单条/全部输出切换。 |
+| `WOSAI_BatchLoadImages` | 图像 | 面板多选、文件夹与拖拽上传图片，整批加载或按序号加载单张；输出 IMAGE 批次与文件名。 |
+| `WOSAI_PromptQueue` | 提示词 | 面板维护提示词队列，支持新增、导入 TXT/文件夹与拖拽拆分，逐条或当前入队；也可接上游文本列表按序号取词。 |
+| `WOSAI_TextList` | 提示词 | 合并最多四路上游文本为一个文本列表。 |
+| `WOSAI_SplitLines` | 提示词 | 将多行文本按行拆分为文本列表，支持忽略空行、去空白、转义换行与 HTML 换行。 |
+| `WOSAI_LoadVideoUpload` | 视频 | 上传本地视频并解码为图像批次、音频与视频信息，支持帧率/尺寸/裁剪范围与加载后删除上传文件。 |
+| `WOSAI_VideoInfo` | 视频 | 将视频加载器的源视频与加载结果元数据拆分为独立输出。 |
 
 ### SizeSelect
 

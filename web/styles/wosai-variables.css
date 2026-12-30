@@ -1001,6 +1001,15 @@
   /* 运行环境卡两栏的最小列宽。刻意取得小：栅格要在容器宽 >= 2 倍此值时才排成两栏，
      取大了会让常规宽度的侧栏直接塌成单栏。此值只负责「窄到什么程度才塌」。 */
   --ws-di-column-min-width: 110px;
+
+  /* ── AI tools (batch images / prompt queue / video loader) ── */
+  --ws-ai-thumb-min: 88px;
+  --ws-ai-grid-max-h: 260px;
+  --ws-ai-list-max-h: 280px;
+  --ws-ai-editor-height: 72px;
+  --ws-ai-video-height: 190px;
+  --ws-ai-seek-height: 18px;
+  --ws-ai-icon-size: 20px;
 }
 
 /* ═══ 浅色主题 ═══ */
