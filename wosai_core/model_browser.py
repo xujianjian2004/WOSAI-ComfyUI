@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import tempfile
 from typing import Any
 
 from wosai_core.http_security import is_same_origin_request
@@ -59,7 +60,7 @@ def normalize_notes(raw: Any) -> list[dict[str, str]]:
 
 
 def safe_join(base: str, *parts: str) -> str | None:
-    """Join paths under base, rejecting traversal and symlink-free escapes."""
+    """Join paths under base and reject traversal outside it."""
     root = os.path.abspath(base)
     candidate = os.path.abspath(os.path.join(root, *parts))
     try:
@@ -123,12 +124,25 @@ def read_notes(path: str) -> list[dict[str, str]]:
 
 
 def write_notes(path: str, items: list[dict[str, str]]) -> None:
-    """Atomically persist notes via a sibling temp file."""
+    """Atomically persist notes via a unique sibling temp file."""
     payload = json.dumps({"version": 1, "items": normalize_notes(items)}, ensure_ascii=False, indent=2)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as handle:
-        handle.write(payload)
-    os.replace(tmp, path)
+    directory = os.path.dirname(path) or "."
+    temporary: str | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=directory,
+            prefix=f".{os.path.basename(path)}.", suffix=".tmp", delete=False,
+        ) as handle:
+            temporary = handle.name
+            handle.write(payload)
+        os.replace(temporary, path)
+        temporary = None
+    finally:
+        if temporary is not None:
+            try:
+                os.remove(temporary)
+            except OSError:
+                pass
 
 
 def setup_routes() -> None:

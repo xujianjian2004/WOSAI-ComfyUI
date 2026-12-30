@@ -1,4 +1,5 @@
 import { app } from "../../scripts/app.js";
+import { api } from "../../scripts/api.js";
 import { t } from "./shared/i18n.js";
 import { ensureWosaiStyles } from "./shared/dom-widget.js";
 import {
@@ -130,7 +131,7 @@ async function openBrowser(widget, node, forcedType) {
     fpSelect.addEventListener("change", render);
     nsfwToggle.addEventListener("change", render);
     try {
-        const response = await fetch(`/api/wosai/models?type=${encodeURIComponent(type)}`);
+        const response = await api.fetchApi(`/api/wosai/models?type=${encodeURIComponent(type)}`);
         if (response.ok) models = await response.json();
     } catch (error) {
         console.warn("[WOSAI] model catalog failed", error);
@@ -142,7 +143,7 @@ async function openBrowser(widget, node, forcedType) {
 async function openNotes(type, name) {
     let items = [];
     try {
-        const response = await fetch(notesUrl(type, name));
+        const response = await api.fetchApi(notesUrl(type, name));
         if (response.ok) items = (await response.json()).items || [];
     } catch (error) {
         console.warn("[WOSAI] model notes load failed", error);
@@ -157,7 +158,7 @@ async function openNotes(type, name) {
     const status = document.createElement("span");
     save.addEventListener("click", async () => {
         try {
-            const response = await fetch(notesUrl(type, name), {
+            const response = await api.fetchApi(notesUrl(type, name), {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ type, name, items: [{ title: name, content: text.value }] }),
@@ -209,7 +210,7 @@ app.registerExtension({
                     const orig = typeWidget.callback;
                     typeWidget.callback = function (value) {
                         orig?.apply(this, arguments);
-                        fetch(`/api/wosai/models?type=${encodeURIComponent(value)}`)
+                        api.fetchApi(`/api/wosai/models?type=${encodeURIComponent(value)}`)
                             .then((response) => response.ok ? response.json() : [])
                             .then((models) => {
                                 const names = (models || []).map((m) => m.name).filter(Boolean);
