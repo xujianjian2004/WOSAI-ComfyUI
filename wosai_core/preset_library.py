@@ -184,7 +184,15 @@ async def _read_json_body(request) -> tuple[dict[str, Any] | None, web.Response 
     if request.content_length and request.content_length > _MAX_BODY:
         return None, web.json_response({"error": "payload too large"}, status=413)
     try:
-        raw = await request.content.read(_MAX_BODY + 1)
+        chunks: list[bytes] = []
+        remaining = _MAX_BODY + 1
+        while remaining:
+            chunk = await request.content.read(remaining)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        raw = b"".join(chunks)
         if len(raw) > _MAX_BODY or not request.content.at_eof():
             return None, web.json_response({"error": "payload too large"}, status=413)
         parsed = json.loads(raw.decode("utf-8"))
