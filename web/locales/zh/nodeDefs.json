@@ -178,7 +178,7 @@
   "WOSAI_BatchLoadImages": {
     "display_name": "批量加载图片",
     "category": "🟠 WOSAI Studio / 图像",
-    "description": "加载上传图片列表或扫描 input/output 文件夹，支持勾选子集、排序、筛选、子目录、RGBA 与遮罩，以及批次 / 单张 / 递增模式。",
+    "description": "加载上传图片列表或扫描 input/output 文件夹，支持勾选子集、排序、筛选、子目录、RGBA 与遮罩，以及批次 / 单张 / 递增模式；输出图像、文件名、遮罩与元数据。",
     "inputs": {
       "image_list": { "name": "图片列表", "tooltip": "每行一个输入图片路径，由面板维护；非空时优先于文件夹路径" },
       "max_images": { "name": "最大图片数", "tooltip": "限制参与加载的候选图片数量；0 表示不限制" },
@@ -199,13 +199,8 @@
     "outputs": {
       "images": { "name": "图像批次" },
       "filenames": { "name": "文件名" },
-      "directories": { "name": "图像路径" },
-      "extensions": { "name": "扩展名" },
-      "relative_paths": { "name": "相对路径" },
-      "index": { "name": "序号" },
-      "total": { "name": "图像总数" },
       "masks": { "name": "透明遮罩" },
-      "output_names": { "name": "保存文件名" }
+      "metadata": { "name": "元数据" }
     }
   },
   "WOSAI_PromptQueue": {

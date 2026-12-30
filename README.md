@@ -59,7 +59,7 @@ git clone https://github.com/xujianjian2004/WOSAI-ComfyUI.git
 | `WOSAI_FirstLastFrame` | 图像 | 从图像批次中提取第一帧与最后一帧。 |
 | `WOSAI_GetWidget` | 工具 | 读取已连接目标节点的指定控件或全部控件值。 |
 | `WOSAI_PresetPromptSelector` | 提示词 | 中英文提示词预设管理；默认显示 6 个预设，支持分页、重命名、导入、导出、清空和单条/全部输出切换。 |
-| `WOSAI_BatchLoadImages` | 图像 | 支持上传列表或扫描 input/output 文件夹，含目录浏览、勾选子集、自然/时间排序、格式筛选、子目录、RGBA 与遮罩；输出图像、路径、保存名、序号与总数。 |
+| `WOSAI_BatchLoadImages` | 图像 | 支持上传列表或扫描 input/output 文件夹，含目录浏览、勾选子集、自然/时间排序、格式筛选、子目录、RGBA 与遮罩；输出图像、文件名、透明遮罩与元数据。 |
 | `WOSAI_PromptQueue` | 提示词 | 面板维护提示词队列，支持新增、导入 TXT/文件夹与拖拽拆分，逐条或当前入队；也可接上游文本列表按序号取词。 |
 | `WOSAI_TextList` | 提示词 | 合并最多四路上游文本为一个文本列表。 |
 | `WOSAI_SplitLines` | 提示词 | 将多行文本按行拆分为文本列表，支持忽略空行、去空白、转义换行与 HTML 换行。 |

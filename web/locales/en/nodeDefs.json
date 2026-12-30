@@ -178,7 +178,7 @@
   "WOSAI_BatchLoadImages": {
     "display_name": "Batch Load Images",
     "category": "🟠 Image",
-    "description": "Load an uploaded image list or scan an input/output folder with picked subsets, sorting, filtering, subfolders, RGBA/mask, and batch / single / increment modes.",
+    "description": "Load an uploaded image list or scan an input/output folder with picked subsets, sorting, filtering, subfolders, RGBA/mask, and batch / single / increment modes; outputs images, filenames, mask and metadata.",
     "inputs": {
       "image_list": { "name": "Image list", "tooltip": "One input image path per line, managed by the panel; takes priority over folder path" },
       "max_images": { "name": "Max images", "tooltip": "Limit candidate images loaded; 0 means no limit" },
@@ -199,13 +199,8 @@
     "outputs": {
       "images": { "name": "images" },
       "filenames": { "name": "filenames" },
-      "directories": { "name": "directories" },
-      "extensions": { "name": "extensions" },
-      "relative_paths": { "name": "relative paths" },
-      "index": { "name": "index" },
-      "total": { "name": "total" },
       "masks": { "name": "masks" },
-      "output_names": { "name": "output names" }
+      "metadata": { "name": "metadata" }
     }
   },
   "WOSAI_PromptQueue": {

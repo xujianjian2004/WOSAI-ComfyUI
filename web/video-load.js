@@ -78,7 +78,7 @@ function createButton(labelKey, fallback, extraClass = "") {
 
 function createVideoLoadUI(node) {
     ensureWosaiStyles([
-        ["wosai-ai-tools-css", new URL("./styles/ai-tools.css?v=3", import.meta.url).href],
+        ["wosai-ai-tools-css", new URL("./styles/ai-tools.css?v=9", import.meta.url).href],
     ]);
     const videoWidget = getWidget(node, "video");
     const previewFpsWidget = getWidget(node, "preview_fps");

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import threading
 from collections import OrderedDict
@@ -213,28 +214,8 @@ class WOSAI_BatchLoadImages:
         "Load uploaded images or scan an input/output folder with filters, "
         "picked subsets, sorting, subfolders, RGBA/mask, and batch/single/increment modes"
     )
-    RETURN_TYPES = (
-        "IMAGE",
-        "STRING",
-        "STRING",
-        "STRING",
-        "STRING",
-        "INT",
-        "INT",
-        "MASK",
-        "STRING",
-    )
-    RETURN_NAMES = (
-        "images",
-        "filenames",
-        "directories",
-        "extensions",
-        "relative_paths",
-        "index",
-        "total",
-        "masks",
-        "output_names",
-    )
+    RETURN_TYPES = ("IMAGE", "STRING", "MASK", "STRING")
+    RETURN_NAMES = ("images", "filenames", "masks", "metadata")
     FUNCTION = "load_images"
     OUTPUT_NODE = False
 
@@ -538,16 +519,32 @@ class WOSAI_BatchLoadImages:
             masks = torch.cat(output_masks, dim=0)
         except RuntimeError as error:
             raise ValueError("All selected images must share the same dimensions") from error
+        metadata = {
+            "index": selected_index,
+            "total": total,
+            "count": len(output_filenames),
+            "items": [
+                {
+                    "filename": filename,
+                    "directory": directory,
+                    "extension": extension,
+                    "relative_path": relative,
+                    "output_name": output_name_value,
+                }
+                for filename, directory, extension, relative, output_name_value in zip(
+                    output_filenames,
+                    output_directories,
+                    output_extensions,
+                    output_relatives,
+                    output_names,
+                )
+            ],
+        }
         return (
             batch,
             "\n".join(output_filenames),
-            "\n".join(output_directories),
-            "\n".join(output_extensions),
-            "\n".join(output_relatives),
-            selected_index,
-            total,
             masks,
-            "\n".join(output_names),
+            json.dumps(metadata, ensure_ascii=False),
         )
 
 

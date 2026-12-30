@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import tempfile
@@ -240,17 +241,7 @@ class BatchLoadFolderNodeTest(unittest.TestCase):
             fake = FakeFolderPaths(tmp)
             with mock.patch.dict(sys.modules, {"folder_paths": fake}):
                 node = batch_load_images.WOSAI_BatchLoadImages()
-                (
-                    images,
-                    names,
-                    directories,
-                    extensions,
-                    relatives,
-                    selected,
-                    total,
-                    masks,
-                    output_names,
-                ) = node.load_images(
+                images, names, masks, metadata = node.load_images(
                     folder_path="album",
                     keep_rgba=True,
                     show_extension=False,
@@ -258,43 +249,45 @@ class BatchLoadFolderNodeTest(unittest.TestCase):
                 )
                 self.assertEqual(tuple(images.shape), (2, 3, 4, 4))
                 self.assertEqual(names, "a\nb")
-                self.assertEqual(extensions, "WEBP\nWEBP")
-                self.assertEqual(relatives, "a.png\nsub/b.jpg")
+                info = json.loads(metadata)
+                self.assertEqual((info["index"], info["total"], info["count"]), (0, 2, 2))
                 self.assertEqual(
-                    directories,
-                    "\n".join([
+                    [item["extension"] for item in info["items"]],
+                    ["WEBP", "WEBP"],
+                )
+                self.assertEqual(
+                    [item["relative_path"] for item in info["items"]],
+                    ["a.png", "sub/b.jpg"],
+                )
+                self.assertEqual(
+                    [item["directory"] for item in info["items"]],
+                    [
                         os.path.join(tmp, "album"),
                         os.path.join(tmp, "album", "sub"),
-                    ]),
+                    ],
                 )
-                self.assertEqual((selected, total), (0, 2))
                 self.assertEqual(tuple(masks.shape), (2, 3, 4))
                 self.assertAlmostEqual(float(masks[0, 0, 0]), 1.0 - 128 / 255.0, places=2)
                 self.assertEqual(float(masks[1, 0, 0]), 0.0)
-                self.assertEqual(output_names, "a\nsub_b")
+                self.assertEqual(
+                    [item["output_name"] for item in info["items"]],
+                    ["a", "sub_b"],
+                )
 
-                rgb, default_names, _, default_ext, _, _, _, rgb_mask, _ = (
-                    node.load_images(folder_path="album", index=1, mode="single")
+                rgb, default_names, rgb_mask, rgb_meta = node.load_images(
+                    folder_path="album", index=1, mode="single"
                 )
                 self.assertEqual(tuple(rgb.shape), (1, 3, 4, 3))
                 self.assertEqual(default_names, "b.jpg")
-                self.assertEqual(default_ext, "jpg")
+                self.assertEqual(json.loads(rgb_meta)["items"][0]["extension"], "jpg")
                 self.assertEqual(tuple(rgb_mask.shape), (1, 3, 4))
 
-                (
-                    limited,
-                    limited_names,
-                    _,
-                    _,
-                    _,
-                    _,
-                    limited_total,
-                    _,
-                    _,
-                ) = node.load_images(folder_path="album", max_images=1)
+                limited, limited_names, _, limited_meta = node.load_images(
+                    folder_path="album", max_images=1
+                )
                 self.assertEqual(tuple(limited.shape), (1, 3, 4, 3))
                 self.assertEqual(limited_names, "a.png")
-                self.assertEqual(limited_total, 2)
+                self.assertEqual(json.loads(limited_meta)["total"], 2)
 
     def test_picked_validation_and_output_source(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -486,26 +479,17 @@ class BatchLoadFolderNodeTest(unittest.TestCase):
             fake = FakeFolderPaths(tmp, output_root)
             with mock.patch.dict(sys.modules, {"folder_paths": fake}):
                 node = batch_load_images.WOSAI_BatchLoadImages()
-                (
-                    images,
-                    names,
-                    _,
-                    _,
-                    relatives,
-                    selected,
-                    total,
-                    _,
-                    output_names,
-                ) = node.load_images(
+                images, names, _masks, metadata = node.load_images(
                     folder_path="posted",
                     source="output",
                     pictures='["posted/nested/a.png"]',
                 )
                 self.assertEqual(tuple(images.shape), (1, 3, 4, 3))
                 self.assertEqual(names, "a.png")
-                self.assertEqual(relatives, "nested/a.png")
-                self.assertEqual(output_names, "nested_a")
-                self.assertEqual((selected, total), (0, 1))
+                info = json.loads(metadata)
+                self.assertEqual(info["items"][0]["relative_path"], "nested/a.png")
+                self.assertEqual(info["items"][0]["output_name"], "nested_a")
+                self.assertEqual((info["index"], info["total"]), (0, 1))
 
     def test_folder_fingerprint_invalidates_on_changes(self):
         with tempfile.TemporaryDirectory() as tmp:

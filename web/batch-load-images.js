@@ -1,7 +1,14 @@
 import { app } from "../../../scripts/app.js";
 import { api } from "../../../scripts/api.js";
 import { applyNodeDefTranslation, t } from "./shared/i18n.js";
-import { addSizedDOMWidget, ensureWosaiStyles, hideSerializableWidget } from "./shared/dom-widget.js";
+import {
+    addSizedDOMWidget,
+    compactNodeToContent,
+    ensureNodeMinSize,
+    ensureWosaiStyles,
+    hideSerializableWidget,
+    mountNode2HiddenWidgets,
+} from "./shared/dom-widget.js";
 import { showToast } from "./shared/toast.js";
 import {
     formatImageList,
@@ -13,6 +20,30 @@ const NODE_TYPE = "WOSAI_BatchLoadImages";
 const IMAGE_EXTENSIONS = [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff"];
 const GALLERY_STEP = 300;
 const COPY_LIMIT = 3000;
+const MIN_NODE_WIDTH = 368;
+const MIN_NODE_HEIGHT = 360;
+const MIN_GALLERY_HEIGHT = 220;
+const MAX_GALLERY_HEIGHT = 4000;
+const DEFAULT_GALLERY_HEIGHT = 360;
+const WIDGET_GUTTER = 16;
+const HIDDEN_WIDGETS = [
+    "image_list",
+    "pictures",
+    "max_images",
+    "mode",
+    "index",
+    "folder_path",
+    "source",
+    "scan_subfolders",
+    "sort",
+    "image_filter",
+    "keep_rgba",
+    "show_extension",
+    "custom_extension",
+    "reset_increment",
+    "at_the_end",
+];
+const FILTER_OPTIONS = ["All", "JPG", "PNG", "BMP", "GIF", "TIFF", "WEBP", "JPG+PNG"];
 
 function getWidget(node, name) {
     return node?.widgets?.find((widget) => widget.name === name);
@@ -41,7 +72,6 @@ function viewUrl(filename) {
 function thumbUrl({ name, v, source }) {
     const query = new URLSearchParams({ name, source: source || "input", size: "160" });
     if (v) query.set("v", String(v));
-    // v doubles as a browser cache-busting token; the route itself hashes file state.
     return api.apiURL(`/wosai/batch_images/thumb?${query.toString()}`);
 }
 
@@ -54,9 +84,7 @@ async function uploadImage(file, subfolder = "") {
         body.append("overwrite", "true");
     }
     const response = await api.fetchApi("/upload/image", { method: "POST", body });
-    if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-    }
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const json = await response.json();
     const name = json?.name;
     if (!name) return "";
@@ -132,14 +160,6 @@ function folderName(name) {
     return cleaned || "pictures";
 }
 
-function createButton(labelKey, fallback, extraClass = "") {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = `wosai-ai-btn${extraClass ? ` ${extraClass}` : ""}`;
-    button.textContent = t(labelKey, fallback);
-    return button;
-}
-
 function parsePicked(text) {
     const raw = String(text ?? "").trim();
     if (!raw) return null;
@@ -205,52 +225,223 @@ function childOf(folder, name) {
     return [...String(folder ?? "").split("/").filter(Boolean), name].join("/");
 }
 
+function createButton(labelKey, fallback, extraClass = "") {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `wosai-ai-btn${extraClass ? ` ${extraClass}` : ""}`;
+    button.textContent = t(labelKey, fallback);
+    return button;
+}
+
+function createSelect(className = "wosai-ai-select") {
+    const select = document.createElement("select");
+    select.className = className;
+    return select;
+}
+
+function addOption(select, value, label) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    select.appendChild(option);
+}
+
+function createField(labelText, control, wide = false) {
+    const field = document.createElement("label");
+    field.className = `wosai-ai-field${wide ? " wosai-ai-field--wide" : ""}`;
+    const caption = document.createElement("span");
+    caption.className = "wosai-ai-field-label";
+    caption.textContent = labelText;
+    field.append(caption, control);
+    return field;
+}
+
+function createCheckField(labelText, checkbox) {
+    const field = document.createElement("label");
+    field.className = "wosai-ai-check-field";
+    const caption = document.createElement("span");
+    caption.textContent = labelText;
+    field.append(checkbox, caption);
+    return field;
+}
+
+/**
+ * Keep wheel scrolling inside the gallery instead of letting the graph canvas
+ * zoom or swallow the gesture. Host listeners may preventDefault on capture,
+ * so scrollTop is adjusted explicitly as well.
+ */
+function bindInnerWheelScroll(element) {
+    element.addEventListener("wheel", (event) => {
+        if (element.scrollHeight <= element.clientHeight + 1) return;
+        const unit = event.deltaMode === 1
+            ? 16
+            : event.deltaMode === 2
+                ? element.clientHeight
+                : 1;
+        element.scrollTop += event.deltaY * unit;
+        event.preventDefault();
+        event.stopPropagation();
+    }, { passive: false });
+}
+
+// Nodes 2.0 can stop wheel propagation above the widget before the gallery
+// listener runs. A capture listener on window sees the event first and keeps
+// scrolling local to the gallery instead of forwarding it to the canvas.
+const WHEEL_TARGETS = new Set();
+let WHEEL_HANDLER_INSTALLED = false;
+const handleGalleryWheel = (event) => {
+    const path = event.composedPath?.() || [];
+    const target = [...WHEEL_TARGETS].find((element) => (
+        path.includes(element) || element.contains?.(event.target)
+    ));
+    if (!target || target.scrollHeight <= target.clientHeight + 1) return;
+    const unit = event.deltaMode === 1
+        ? 16
+        : event.deltaMode === 2
+            ? target.clientHeight
+            : 1;
+    target.scrollTop += event.deltaY * unit;
+    event.preventDefault();
+    event.stopPropagation();
+};
+function registerWheelTarget(element) {
+    if (!element) return;
+    WHEEL_TARGETS.add(element);
+    if (WHEEL_HANDLER_INSTALLED) return;
+    WHEEL_HANDLER_INSTALLED = true;
+    window.addEventListener("wheel", handleGalleryWheel, { capture: true, passive: false });
+}
+function unregisterWheelTarget(element) {
+    WHEEL_TARGETS.delete(element);
+    if (WHEEL_TARGETS.size || !WHEEL_HANDLER_INSTALLED) return;
+    WHEEL_HANDLER_INSTALLED = false;
+    window.removeEventListener("wheel", handleGalleryWheel, { capture: true });
+}
+
 function createBatchLoadImagesUI(node) {
     ensureWosaiStyles([
-        ["wosai-ai-tools-css", new URL("./styles/ai-tools.css?v=3", import.meta.url).href],
+        ["wosai-ai-tools-css", new URL("./styles/ai-tools.css?v=9", import.meta.url).href],
     ]);
+    const hiddenWidgets = {};
+    for (const name of HIDDEN_WIDGETS) {
+        const widget = getWidget(node, name);
+        if (!widget) continue;
+        hideSerializableWidget(widget);
+        hiddenWidgets[name] = widget;
+    }
     const listWidget = getWidget(node, "image_list");
     const picturesWidget = getWidget(node, "pictures");
-    hideSerializableWidget(listWidget);
-    hideSerializableWidget(picturesWidget);
 
     const root = document.createElement("div");
-    root.className = "wosai-ai-panel";
+    root.className = "wosai-ai-panel wosai-ai-panel--batch";
 
-    const toolbar = document.createElement("div");
-    toolbar.className = "wosai-ai-toolbar";
-    const selectBtn = createButton("nodes.batchLoadImages.selectImages", "Select Images");
-    const addBtn = createButton("nodes.batchLoadImages.addImages", "Add Images");
-    const folderBtn = createButton("nodes.batchLoadImages.selectFolder", "Select Folder");
+    const topRow = document.createElement("div");
+    topRow.className = "wosai-ai-row";
+    const sourceSelect = createSelect();
+    addOption(sourceSelect, "input", t("nodes.batchLoadImages.sourceInput", "Input"));
+    addOption(sourceSelect, "output", t("nodes.batchLoadImages.sourceOutput", "Output"));
+    const modeSelect = createSelect();
+    addOption(modeSelect, "batch", t("nodes.batchLoadImages.modeBatch", "Batch"));
+    addOption(modeSelect, "single", t("nodes.batchLoadImages.modeSingle", "Single"));
+    addOption(modeSelect, "increment", t("nodes.batchLoadImages.modeIncrement", "Increment"));
+    const settingsBtn = createButton("nodes.batchLoadImages.settings", "Settings");
+    topRow.append(sourceSelect, modeSelect, settingsBtn);
+
+    const pathRow = document.createElement("div");
+    pathRow.className = "wosai-ai-row";
+    const folderInput = document.createElement("input");
+    folderInput.type = "text";
+    folderInput.className = "wosai-ai-input";
+    folderInput.placeholder = t("nodes.batchLoadImages.folderPlaceholder", "Folder path");
     const browseBtn = createButton("nodes.batchLoadImages.browseFolder", "Browse");
-    const pickAllBtn = createButton("nodes.batchLoadImages.pickAll", "All");
-    const pickNoneBtn = createButton("nodes.batchLoadImages.pickNone", "None");
-    const reloadBtn = createButton("nodes.batchLoadImages.reload", "Reload");
-    const queueAllBtn = createButton("nodes.batchLoadImages.queueAll", "Queue All");
-    const queueOneBtn = createButton("nodes.batchLoadImages.queueCurrent", "Queue Current");
-    const clearBtn = createButton("nodes.batchLoadImages.clear", "Clear", "wosai-ai-btn--danger");
-    toolbar.append(
-        selectBtn,
-        addBtn,
-        folderBtn,
-        browseBtn,
-        pickAllBtn,
-        pickNoneBtn,
-        reloadBtn,
-        queueAllBtn,
-        queueOneBtn,
-        clearBtn,
+    pathRow.append(folderInput, browseBtn);
+
+    const filterSelect = createSelect();
+    for (const option of FILTER_OPTIONS) {
+        addOption(
+            filterSelect,
+            option,
+            option === "All" ? t("nodes.batchLoadImages.filterAll", "All") : option,
+        );
+    }
+    const sortSelect = createSelect();
+    addOption(sortSelect, "name", t("nodes.batchLoadImages.sortName", "Name"));
+    addOption(sortSelect, "newest first", t("nodes.batchLoadImages.sortNewest", "Newest"));
+    addOption(sortSelect, "oldest first", t("nodes.batchLoadImages.sortOldest", "Oldest"));
+    const endSelect = createSelect();
+    addOption(endSelect, "restart", t("nodes.batchLoadImages.endRestart", "Restart"));
+    addOption(endSelect, "stop", t("nodes.batchLoadImages.endStop", "Stop"));
+
+    const maxInput = document.createElement("input");
+    maxInput.type = "number";
+    maxInput.min = "0";
+    maxInput.step = "1";
+    maxInput.className = "wosai-ai-input";
+    const indexInput = document.createElement("input");
+    indexInput.type = "number";
+    indexInput.min = "0";
+    indexInput.step = "1";
+    indexInput.className = "wosai-ai-input";
+    const customExtInput = document.createElement("input");
+    customExtInput.type = "text";
+    customExtInput.className = "wosai-ai-input";
+    const subfoldersCheck = document.createElement("input");
+    subfoldersCheck.type = "checkbox";
+    const keepRgbaCheck = document.createElement("input");
+    keepRgbaCheck.type = "checkbox";
+    const showExtCheck = document.createElement("input");
+    showExtCheck.type = "checkbox";
+    const resetCheck = document.createElement("input");
+    resetCheck.type = "checkbox";
+
+    const settingsEl = document.createElement("div");
+    settingsEl.className = "wosai-ai-settings";
+    settingsEl.append(
+        createField(t("nodes.batchLoadImages.fieldFilter", "Filter"), filterSelect),
+        createField(t("nodes.batchLoadImages.fieldSort", "Sort"), sortSelect),
+        createField(t("nodes.batchLoadImages.fieldMax", "Max"), maxInput),
+        createField(t("nodes.batchLoadImages.fieldIndex", "Index"), indexInput),
+        createField(t("nodes.batchLoadImages.fieldAtEnd", "At end"), endSelect),
+        createField(t("nodes.batchLoadImages.fieldCustomExt", "Custom ext"), customExtInput, true),
+        createCheckField(t("nodes.batchLoadImages.fieldSubfolders", "Subfolders"), subfoldersCheck),
+        createCheckField(t("nodes.batchLoadImages.fieldKeepRgba", "RGBA"), keepRgbaCheck),
+        createCheckField(t("nodes.batchLoadImages.fieldShowExt", "Extension"), showExtCheck),
+        createCheckField(t("nodes.batchLoadImages.fieldReset", "Reset step"), resetCheck),
     );
-
-    const info = document.createElement("div");
-    info.className = "wosai-ai-info";
-
-    const drop = document.createElement("div");
-    drop.className = "wosai-ai-drop";
-    drop.textContent = t("nodes.batchLoadImages.dropHint", "Drop images here or use the buttons above");
 
     const grid = document.createElement("div");
     grid.className = "wosai-ai-grid";
+
+    const footer = document.createElement("div");
+    footer.className = "wosai-ai-footer";
+    const info = document.createElement("div");
+    info.className = "wosai-ai-info wosai-ai-chip";
+    const inline = document.createElement("div");
+    inline.className = "wosai-ai-inline";
+    const pickAllBtn = createButton("nodes.batchLoadImages.pickAll", "All");
+    const pickNoneBtn = createButton("nodes.batchLoadImages.pickNone", "None");
+    const reloadBtn = createButton("nodes.batchLoadImages.reload", "Reload");
+    inline.append(pickAllBtn, pickNoneBtn, reloadBtn);
+    footer.append(info, inline);
+
+    const actions = document.createElement("div");
+    actions.className = "wosai-ai-actions";
+    const uploadGroup = document.createElement("div");
+    uploadGroup.className = "wosai-ai-group";
+    const uploadBtn = createButton("nodes.batchLoadImages.selectImages", "Select Images");
+    const folderBtn = createButton("nodes.batchLoadImages.selectFolder", "Select Folder");
+    const clearBtn = createButton("nodes.batchLoadImages.clear", "Clear", "wosai-ai-btn--danger");
+    uploadGroup.append(uploadBtn, folderBtn, clearBtn);
+    const runGroup = document.createElement("div");
+    runGroup.className = "wosai-ai-group";
+    const queueAllBtn = createButton("nodes.batchLoadImages.queueAll", "Queue All");
+    const queueOneBtn = createButton(
+        "nodes.batchLoadImages.queueCurrent",
+        "Queue Current",
+        "wosai-ai-btn--primary",
+    );
+    runGroup.append(queueAllBtn, queueOneBtn);
+    actions.append(uploadGroup, runGroup);
 
     let folderPictures = [];
     let folderError = false;
@@ -260,6 +451,8 @@ function createBatchLoadImagesUI(node) {
     let lastPickedName = null;
     let browseEl = null;
     let browseAbort = null;
+    let settingsAbort = null;
+    let unmountHidden = () => {};
 
     const getNames = () => parseImageList(listWidget?.value);
     const getFolderPath = () => String(getWidget(node, "folder_path")?.value || "").trim();
@@ -274,6 +467,29 @@ function createBatchLoadImagesUI(node) {
     };
     const getPicked = () => parsePicked(picturesWidget?.value);
     const folderNames = () => folderPictures.map((picture) => picture.name);
+
+    const syncControls = () => {
+        const active = document.activeElement;
+        if (active !== sourceSelect) sourceSelect.value = getSource();
+        if (active !== modeSelect) modeSelect.value = getMode();
+        if (active !== folderInput) folderInput.value = getFolderPath();
+        if (active !== filterSelect) filterSelect.value = getFilter();
+        if (active !== sortSelect) sortSelect.value = getSort();
+        if (active !== endSelect) {
+            endSelect.value = String(getWidget(node, "at_the_end")?.value || "restart");
+        }
+        if (active !== maxInput) {
+            maxInput.value = String(Number(getWidget(node, "max_images")?.value) || 0);
+        }
+        if (active !== indexInput) indexInput.value = String(getIndex());
+        if (active !== customExtInput) {
+            customExtInput.value = String(getWidget(node, "custom_extension")?.value || "");
+        }
+        subfoldersCheck.checked = getScanSubfolders();
+        keepRgbaCheck.checked = Boolean(getWidget(node, "keep_rgba")?.value);
+        showExtCheck.checked = Boolean(getWidget(node, "show_extension")?.value);
+        resetCheck.checked = Boolean(getWidget(node, "reset_increment")?.value);
+    };
 
     const writeNames = (names, { notify = true } = {}) => {
         if (!listWidget) return;
@@ -299,27 +515,39 @@ function createBatchLoadImagesUI(node) {
     };
 
     const updateModeUi = () => {
-        const showFolderTools = isFolderMode();
-        const display = showFolderTools ? "" : "none";
-        pickAllBtn.style.display = display;
-        pickNoneBtn.style.display = display;
-        reloadBtn.style.display = display;
+        inline.style.display = isFolderMode() ? "" : "none";
     };
 
     const updateInfo = () => {
         const uploadNames = getNames();
         if (uploadNames.length) {
             info.textContent = `${t("nodes.batchLoadImages.selected", "Images")}: ${uploadNames.length}`;
-            return;
+            info.title = info.textContent;
+        } else {
+            const folder = getFolderPath();
+            if (folder) {
+                const names = folderNames();
+                const count = pickedNames(getPicked(), names).length;
+                if (names.length && count === names.length) {
+                    info.textContent = t(
+                        "nodes.batchLoadImages.summaryAll",
+                        "All {count} picked",
+                    ).replace("{count}", String(names.length));
+                } else if (names.length && count === 0) {
+                    info.textContent = t(
+                        "nodes.batchLoadImages.summaryNone",
+                        "{count} none picked",
+                    ).replace("{count}", String(names.length));
+                } else {
+                    info.textContent = `${getSource()}/${folder} · ${t("nodes.batchLoadImages.picked", "Picked")}: ${count} / ${t("nodes.batchLoadImages.total", "Total")}: ${names.length}`;
+                }
+                info.title = `${getSource()}/${folder}`;
+            } else {
+                info.textContent = `${t("nodes.batchLoadImages.selected", "Images")}: 0`;
+                info.title = info.textContent;
+            }
         }
-        const folder = getFolderPath();
-        if (folder) {
-            const names = folderNames();
-            const count = pickedNames(getPicked(), names).length;
-            info.textContent = `${t("nodes.batchLoadImages.folderSource", "Folder")}: ${getSource()}/${folder} · ${t("nodes.batchLoadImages.picked", "Picked")}: ${count} / ${t("nodes.batchLoadImages.total", "Total")}: ${names.length}`;
-            return;
-        }
-        info.textContent = `${t("nodes.batchLoadImages.selected", "Images")}: 0`;
+        syncControls();
     };
 
     const repaintStates = () => {
@@ -329,6 +557,8 @@ function createBatchLoadImagesUI(node) {
             cards.forEach((card, index) => {
                 card.classList.remove("is-dimmed", "is-current");
                 card.classList.toggle("is-selected", index === selected);
+                const number = card.querySelector(".wosai-ai-number");
+                if (number) number.textContent = "";
             });
             updateInfo();
             return;
@@ -336,6 +566,7 @@ function createBatchLoadImagesUI(node) {
         const picked = getPicked();
         const names = folderNames();
         const chosen = pickedNames(picked, names);
+        const order = new Map(chosen.map((name, index) => [name, index + 1]));
         const current = currentFolderName(chosen);
         cards.forEach((card) => {
             const name = card.dataset.name || "";
@@ -343,6 +574,8 @@ function createBatchLoadImagesUI(node) {
             card.classList.toggle("is-dimmed", !on);
             card.classList.toggle("is-selected", on);
             card.classList.toggle("is-current", name === current);
+            const number = card.querySelector(".wosai-ai-number");
+            if (number) number.textContent = on ? String(order.get(name) || "") : "";
         });
         updateInfo();
     };
@@ -364,24 +597,30 @@ function createBatchLoadImagesUI(node) {
         if (!entries.length) {
             const empty = document.createElement("div");
             empty.className = "wosai-ai-empty";
+            const status = document.createElement("div");
             if (usingFolder) {
-                empty.textContent = folderError
+                status.textContent = folderError
                     ? t("nodes.batchLoadImages.invalidFolder", "Invalid folder path or unreadable directory")
                     : t("nodes.batchLoadImages.noFolderImages", "No matching images");
             } else {
-                empty.textContent = t("nodes.batchLoadImages.empty", "No images selected");
+                status.textContent = t("nodes.batchLoadImages.empty", "No images selected");
             }
+            const hint = document.createElement("div");
+            hint.className = "wosai-ai-info";
+            hint.textContent = t("nodes.batchLoadImages.dropHint", "Drop images here");
+            empty.append(status, hint);
             grid.appendChild(empty);
             updateInfo();
             return;
         }
         const visible = usingFolder ? entries.slice(0, galleryLimit) : entries;
+        const order = new Map(chosen.map((name, index) => [name, index + 1]));
         const fragment = document.createDocumentFragment();
         visible.forEach((entry, index) => {
             const name = entry.name;
             const card = document.createElement("div");
             const on = usingFolder ? isPicked(picked, name) : index === selectedIndex;
-            const classes = ["wosai-ai-card"];
+            const classes = ["wosai-ai-card", "wosai-ai-tile"];
             if (usingFolder && !on) classes.push("is-dimmed");
             if (on) classes.push("is-selected");
             if (usingFolder && name === current) classes.push("is-current");
@@ -446,18 +685,22 @@ function createBatchLoadImagesUI(node) {
                 thumb.appendChild(remove);
             }
 
-            const label = document.createElement("div");
-            label.className = "wosai-ai-label";
-            label.textContent = name;
-            label.title = name;
+            const tick = document.createElement("span");
+            tick.className = "wosai-ai-tick";
+            tick.textContent = "✓";
+            const number = document.createElement("span");
+            number.className = "wosai-ai-number";
+            number.textContent = usingFolder && on ? String(order.get(name) || "") : "";
 
-            card.append(thumb, label);
+            card.append(thumb, tick, number);
             fragment.appendChild(card);
         });
         if (usingFolder && entries.length > visible.length) {
-            const more = document.createElement("button");
-            more.type = "button";
-            more.className = "wosai-ai-btn wosai-ai-more";
+            const more = createButton(
+                "nodes.batchLoadImages.showMore",
+                "Show more",
+                "wosai-ai-more",
+            );
             more.textContent = `${t("nodes.batchLoadImages.showMore", "Show more")} (${entries.length - visible.length})`;
             more.addEventListener("click", () => {
                 galleryLimit += GALLERY_STEP;
@@ -518,6 +761,12 @@ function createBatchLoadImagesUI(node) {
     const resetPickedAndRefresh = () => {
         folderRequest += 1;
         writePicked(null, []);
+        lastPickedName = null;
+        scheduleRefresh();
+    };
+
+    const preservePickedAndRefresh = () => {
+        folderRequest += 1;
         lastPickedName = null;
         scheduleRefresh();
     };
@@ -588,6 +837,27 @@ function createBatchLoadImagesUI(node) {
                 { icon: "warning" },
             );
         }
+    };
+
+    const closeSettings = () => {
+        settingsEl.classList.remove("is-open");
+        settingsAbort?.abort();
+        settingsAbort = null;
+    };
+
+    const openSettings = () => {
+        settingsEl.style.top = `${topRow.offsetTop + topRow.offsetHeight + 6}px`;
+        settingsEl.classList.add("is-open");
+        const abort = new AbortController();
+        settingsAbort = abort;
+        window.addEventListener("pointerdown", (event) => {
+            if (!settingsEl.contains(event.target) && !settingsBtn.contains(event.target)) {
+                closeSettings();
+            }
+        }, { capture: true, signal: abort.signal });
+        window.addEventListener("keydown", (event) => {
+            if (event.key === "Escape") closeSettings();
+        }, { signal: abort.signal });
     };
 
     const closeBrowse = () => {
@@ -688,11 +958,65 @@ function createBatchLoadImagesUI(node) {
         await show(at);
     };
 
-    selectBtn.addEventListener("click", async () => {
-        const files = await pickFiles({ multiple: true });
-        await uploadFiles(files, { replace: true });
+    sourceSelect.addEventListener("change", () => {
+        setWidgetValue(node, "source", sourceSelect.value);
     });
-    addBtn.addEventListener("click", async () => {
+    modeSelect.addEventListener("change", () => {
+        setWidgetValue(node, "mode", modeSelect.value);
+    });
+    folderInput.addEventListener("change", () => {
+        const value = folderInput.value.trim();
+        if (value !== getFolderPath()) {
+            setWidgetValue(node, "folder_path", value);
+        }
+    });
+    folderInput.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") folderInput.blur();
+    });
+    filterSelect.addEventListener("change", () => {
+        setWidgetValue(node, "image_filter", filterSelect.value);
+    });
+    sortSelect.addEventListener("change", () => {
+        setWidgetValue(node, "sort", sortSelect.value);
+    });
+    endSelect.addEventListener("change", () => {
+        setWidgetValue(node, "at_the_end", endSelect.value);
+    });
+    maxInput.addEventListener("change", () => {
+        const value = Math.max(0, Math.floor(Number(maxInput.value) || 0));
+        maxInput.value = String(value);
+        setWidgetValue(node, "max_images", value);
+    });
+    indexInput.addEventListener("change", () => {
+        const value = Math.max(0, Math.floor(Number(indexInput.value) || 0));
+        indexInput.value = String(value);
+        setWidgetValue(node, "index", value);
+    });
+    customExtInput.addEventListener("change", () => {
+        setWidgetValue(node, "custom_extension", customExtInput.value.trim());
+    });
+    subfoldersCheck.addEventListener("change", () => {
+        setWidgetValue(node, "scan_subfolders", subfoldersCheck.checked);
+    });
+    keepRgbaCheck.addEventListener("change", () => {
+        setWidgetValue(node, "keep_rgba", keepRgbaCheck.checked);
+    });
+    showExtCheck.addEventListener("change", () => {
+        setWidgetValue(node, "show_extension", showExtCheck.checked);
+    });
+    resetCheck.addEventListener("change", () => {
+        setWidgetValue(node, "reset_increment", resetCheck.checked);
+    });
+    settingsBtn.addEventListener("click", () => {
+        if (settingsEl.classList.contains("is-open")) closeSettings();
+        else openSettings();
+    });
+    bindInnerWheelScroll(grid);
+    bindInnerWheelScroll(settingsEl);
+    registerWheelTarget(grid);
+    registerWheelTarget(settingsEl);
+
+    uploadBtn.addEventListener("click", async () => {
         const files = await pickFiles({ multiple: true });
         await uploadFiles(files, { replace: false });
     });
@@ -724,17 +1048,18 @@ function createBatchLoadImagesUI(node) {
         writePicked(null, []);
         void refreshSource();
     });
-    drop.addEventListener("click", () => selectBtn.click());
-    drop.addEventListener("dragover", (event) => {
+    root.addEventListener("dragover", (event) => {
         event.preventDefault();
         event.stopPropagation();
-        drop.classList.add("is-dragover");
+        root.classList.add("is-dragover");
     });
-    drop.addEventListener("dragleave", () => drop.classList.remove("is-dragover"));
-    drop.addEventListener("drop", async (event) => {
+    root.addEventListener("dragleave", (event) => {
+        if (!root.contains(event.relatedTarget)) root.classList.remove("is-dragover");
+    });
+    root.addEventListener("drop", async (event) => {
         event.preventDefault();
         event.stopPropagation();
-        drop.classList.remove("is-dragover");
+        root.classList.remove("is-dragover");
         await uploadFiles(Array.from(event.dataTransfer?.files || []), { replace: false });
     });
 
@@ -843,7 +1168,7 @@ function createBatchLoadImagesUI(node) {
             return result;
         };
     }
-    for (const name of ["folder_path", "source", "scan_subfolders", "image_filter", "sort"]) {
+    for (const name of ["folder_path", "source", "scan_subfolders"]) {
         const widget = getWidget(node, name);
         if (!widget) continue;
         const original = widget.callback;
@@ -853,22 +1178,174 @@ function createBatchLoadImagesUI(node) {
             return result;
         };
     }
+    for (const name of ["image_filter", "sort"]) {
+        const widget = getWidget(node, name);
+        if (!widget) continue;
+        const original = widget.callback;
+        widget.callback = function (value) {
+            const result = original?.call(this, value);
+            preservePickedAndRefresh();
+            return result;
+        };
+    }
 
     const cleanup = () => {
         if (folderTimer) clearTimeout(folderTimer);
         folderTimer = null;
         folderRequest += 1;
         closeBrowse();
+        closeSettings();
+        unregisterWheelTarget(grid);
+        unregisterWheelTarget(settingsEl);
+        unmountHidden();
     };
 
-    root.append(toolbar, info, drop, grid);
-    addSizedDOMWidget(node, "wosai_batch_load_images_ui", "customwidget", root, {
-        height: 400,
-        getMinHeight: () => 240,
-        getMaxHeight: () => 560,
+    root.append(topRow, pathRow, settingsEl, grid, footer, actions);
+    const widgetContentHeight = () => {
+        const chrome = Number(node._wosaiBatchChromeHeight) || 0;
+        const total = Number(node.size?.[1]) || MIN_NODE_HEIGHT;
+        return Math.max(
+            MIN_GALLERY_HEIGHT,
+            Math.min(MAX_GALLERY_HEIGHT, Math.round(total - chrome - WIDGET_GUTTER)),
+        );
+    };
+    const domWidget = addSizedDOMWidget(node, "wosai_batch_load_images_ui", "customwidget", root, {
+        getMinHeight: () => MIN_GALLERY_HEIGHT,
+        getMaxHeight: () => MAX_GALLERY_HEIGHT,
+        getHeight: () => (
+            node._wosaiBatchChromeHeight === undefined
+                ? DEFAULT_GALLERY_HEIGHT
+                : widgetContentHeight()
+        ),
     });
+    node._wosaiBatchChromeHeight = Math.max(
+        0,
+        (Number(node.computeSize?.()?.[1]) || 0) - (Number(domWidget?.getHeight?.()) || 0),
+    );
+    const initialHeight = node._wosaiBatchChromeHeight + DEFAULT_GALLERY_HEIGHT + WIDGET_GUTTER;
+    if (node.size && (Number(node.size[1]) || 0) < initialHeight) {
+        node.setSize?.([
+            Math.max(MIN_NODE_WIDTH, Number(node.size[0]) || 0),
+            initialHeight,
+        ]);
+    }
+    const applyRootHeight = () => {
+        const height = widgetContentHeight();
+        const next = `${height}px`;
+        if (root.style.height !== next) root.style.height = next;
+    };
+    const classicComputeSize = domWidget?.computeSize;
+    const isNodes2Host = () => Boolean(document.querySelector(`[data-node-id="${node.id}"]`));
+    let layoutSyncTries = 0;
+    const applyLayoutMode = () => {
+        const nodes2 = isNodes2Host();
+        // LiteGraph treats a widget with computeSize as fixed-height, which
+        // locks Nodes 2.0 to the last stretched height. Without computeSize it
+        // uses computeLayoutSize and distributes the node's free height.
+        if (domWidget) domWidget.computeSize = nodes2 ? undefined : classicComputeSize;
+        if (nodes2) {
+            const rowHeight = Number(domWidget?.computedHeight) || 0;
+            const margin = Number(domWidget?.margin) || 0;
+            const height = rowHeight > margin * 2
+                ? rowHeight - margin * 2
+                : widgetContentHeight();
+            const next = `${height}px`;
+            // The Nodes 2.0 widget host is a flex column and gives custom
+            // widgets `flex: 1 1 0`, which overrides the explicit panel height
+            // and lets the content grow past the node frame.
+            if (root.style.flex !== "0 0 auto") root.style.flex = "0 0 auto";
+            if (root.style.height !== next) root.style.height = next;
+            if (!rowHeight && layoutSyncTries++ < 20) {
+                requestAnimationFrame(applyLayoutMode);
+            } else if (rowHeight) {
+                layoutSyncTries = 0;
+            }
+        } else {
+            layoutSyncTries = 0;
+            if (root.style.flex) root.style.flex = "";
+            applyRootHeight();
+        }
+        node.setDirtyCanvas?.(true, true);
+    };
+    // Nodes 2.0 reads widget height on every layout pass; Classic keeps the
+    // panel height derived from node.size so both renderers can resize freely.
+    const syncNodeSize = () => {
+        applyLayoutMode();
+    };
+    let hostObserver = null;
+    let hostTimer = null;
+    let hostTries = 0;
+    const attachHostObserver = () => {
+        hostTimer = null;
+        if (hostObserver || typeof ResizeObserver === "undefined") return;
+        const host = root.isConnected
+            ? (node.element || document.querySelector(`[data-node-id="${node.id}"]`))
+            : null;
+        if (!host) {
+            if (hostTries++ < 20) hostTimer = setTimeout(attachHostObserver, 150);
+            return;
+        }
+        hostObserver = new ResizeObserver(() => {
+            if (!root.isConnected) return;
+            layoutSyncTries = 0;
+            requestAnimationFrame(applyLayoutMode);
+        });
+        hostObserver.observe(host);
+        applyLayoutMode();
+    };
+    const baseComputeSize = node.computeSize;
+    node._wosaiBatchBaseComputeSize = baseComputeSize;
+    const originalSetSize = node.setSize;
+    if (typeof originalSetSize === "function") {
+        node.setSize = function (size) {
+            if (Array.isArray(size)) {
+                size = [
+                    Math.max(MIN_NODE_WIDTH, Number(size[0]) || 0),
+                    Math.max(MIN_NODE_HEIGHT, Number(size[1]) || 0),
+                ];
+            }
+            return originalSetSize.call(this, size);
+        };
+    }
+    const installMinComputeSize = () => {
+        if (node.__wosaiBatchMinComputeInstalled) return;
+        node.computeSize = function () {
+            const chrome = Number(this._wosaiBatchChromeHeight) || 0;
+            return [
+                MIN_NODE_WIDTH,
+                Math.max(MIN_NODE_HEIGHT, chrome + MIN_GALLERY_HEIGHT + WIDGET_GUTTER),
+            ];
+        };
+        node.__wosaiBatchMinComputeInstalled = true;
+    };
+    const restoreSizeHooks = () => {
+        if (hostTimer) clearTimeout(hostTimer);
+        hostTimer = null;
+        hostObserver?.disconnect();
+        hostObserver = null;
+        if (typeof originalSetSize === "function") node.setSize = originalSetSize;
+        if (domWidget) domWidget.computeSize = classicComputeSize;
+        root.style.flex = "";
+        if (typeof node._wosaiBatchBaseComputeSize === "function") {
+            node.computeSize = node._wosaiBatchBaseComputeSize;
+        }
+        delete node._wosaiBatchBaseComputeSize;
+        delete node.__wosaiBatchMinComputeInstalled;
+    };
+    unmountHidden = mountNode2HiddenWidgets(node, root, hiddenWidgets);
+    syncControls();
+    applyLayoutMode();
+    hostTimer = setTimeout(attachHostObserver, 120);
     void refreshSource();
-    return { redraw, refreshSource, cleanup, root };
+    return {
+        redraw,
+        refreshSource,
+        cleanup,
+        root,
+        syncNodeSize,
+        installMinComputeSize,
+        restoreSizeHooks,
+    };
 }
 
 app.registerExtension({
@@ -879,19 +1356,37 @@ app.registerExtension({
         const origCreated = nodeType.prototype.onNodeCreated;
         nodeType.prototype.onNodeCreated = function () {
             const result = origCreated?.apply(this, arguments);
+            this.resizable = true;
+            this.minSize = [MIN_NODE_WIDTH, MIN_NODE_HEIGHT];
             this._wosaiBatchLoadImagesUI = createBatchLoadImagesUI(this);
-            this.setSize?.([Math.max(440, this.size?.[0] || 0), Math.max(460, this.size?.[1] || 0)]);
+            compactNodeToContent(this, MIN_NODE_WIDTH, MIN_NODE_HEIGHT);
+            ensureNodeMinSize(this, MIN_NODE_WIDTH, MIN_NODE_HEIGHT);
+            this._wosaiBatchLoadImagesUI?.installMinComputeSize?.();
+            this._wosaiBatchLoadImagesUI?.syncNodeSize?.(this.size);
+            this.setDirtyCanvas?.(true, true);
             return result;
         };
         const origConfigure = nodeType.prototype.onConfigure;
         nodeType.prototype.onConfigure = function () {
             const result = origConfigure?.apply(this, arguments);
+            this.resizable = true;
+            this.minSize = [MIN_NODE_WIDTH, MIN_NODE_HEIGHT];
+            ensureNodeMinSize(this, MIN_NODE_WIDTH, MIN_NODE_HEIGHT);
+            this._wosaiBatchLoadImagesUI?.installMinComputeSize?.();
+            this._wosaiBatchLoadImagesUI?.syncNodeSize?.(this.size);
             this._wosaiBatchLoadImagesUI?.refreshSource?.();
+            return result;
+        };
+        const origResize = nodeType.prototype.onResize;
+        nodeType.prototype.onResize = function (size) {
+            const result = origResize?.apply(this, arguments);
+            this._wosaiBatchLoadImagesUI?.syncNodeSize?.(size || this.size);
             return result;
         };
         const origRemoved = nodeType.prototype.onRemoved;
         nodeType.prototype.onRemoved = function () {
             this._wosaiBatchLoadImagesUI?.cleanup?.();
+            this._wosaiBatchLoadImagesUI?.restoreSizeHooks?.();
             delete this._wosaiBatchLoadImagesUI;
             return origRemoved?.apply(this, arguments);
         };

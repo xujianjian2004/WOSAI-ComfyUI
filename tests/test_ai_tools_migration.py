@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import tempfile
@@ -128,44 +129,35 @@ class BatchLoadImagesTest(unittest.TestCase):
             fake = FakeFolderPaths(tmp)
             with mock.patch.dict(sys.modules, {"folder_paths": fake}):
                 node = batch_load_images.WOSAI_BatchLoadImages()
-                (
-                    images,
-                    names,
-                    directories,
-                    extensions,
-                    relatives,
-                    selected,
-                    total,
-                    masks,
-                    output_names,
-                ) = node.load_images("a.png\nb.png", mode="batch")
+                images, names, masks, metadata = node.load_images(
+                    "a.png\nb.png", mode="batch"
+                )
                 self.assertEqual(tuple(images.shape), (2, 6, 8, 3))
                 self.assertEqual(names, "a.png\nb.png")
-                self.assertEqual(len(directories.splitlines()), 2)
-                self.assertEqual(extensions, "png\npng")
-                self.assertEqual(relatives, "a.png\nb.png")
-                self.assertEqual((selected, total), (0, 2))
                 self.assertEqual(tuple(masks.shape), (2, 6, 8))
-                self.assertEqual(output_names, "a\nb")
-                (
-                    single,
-                    one_name,
-                    _,
-                    _,
-                    one_relative,
-                    one_index,
-                    one_total,
-                    one_mask,
-                    one_output,
-                ) = node.load_images(
+                info = json.loads(metadata)
+                self.assertEqual((info["index"], info["total"], info["count"]), (0, 2, 2))
+                self.assertEqual(
+                    [item["relative_path"] for item in info["items"]],
+                    ["a.png", "b.png"],
+                )
+                self.assertEqual(
+                    [item["extension"] for item in info["items"]],
+                    ["png", "png"],
+                )
+                self.assertEqual(
+                    [item["output_name"] for item in info["items"]],
+                    ["a", "b"],
+                )
+                single, one_name, one_mask, one_meta = node.load_images(
                     "a.png\nb.png", max_images=2, mode="single", index=1
                 )
                 self.assertEqual(tuple(single.shape), (1, 6, 8, 3))
                 self.assertEqual(one_name, "b.png")
-                self.assertEqual(one_relative, "b.png")
-                self.assertEqual((one_index, one_total), (1, 2))
                 self.assertEqual(tuple(one_mask.shape), (1, 6, 8))
-                self.assertEqual(one_output, "b")
+                one_info = json.loads(one_meta)
+                self.assertEqual((one_info["index"], one_info["total"]), (1, 2))
+                self.assertEqual(one_info["items"][0]["output_name"], "b")
                 self.assertIn("out of range", node.VALIDATE_INPUTS("a.png", mode="single", index=3))
                 self.assertEqual(
                     node.VALIDATE_INPUTS("  "), "image_list or folder_path is required"
