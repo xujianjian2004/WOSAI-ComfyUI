@@ -308,6 +308,22 @@ class SizeSelectFitModeTests(unittest.TestCase):
             "off", "Fit", 1.0, "FHD 1080P", "16:9 Widescreen")
         self.assertEqual((width, height), (1920, 1080))
 
+    def test_fit_does_not_center_crop_the_latent_noise_mask(self):
+        # Fit already interpolates samples to actual_w/actual_h without cropping;
+        # the noise mask must follow the same no-crop contract.
+        samples = torch.rand((1, 4, 48, 64), dtype=torch.float32)  # 512x384 pixels at 8x
+        noise_mask = torch.zeros((1, 1, 256, 256), dtype=torch.float32)
+        noise_mask[:, :, :8, :] = 1.0  # marker row at the very top
+        latent = {"samples": samples, "noise_mask": noise_mask, "downscale_ratio_spacial": 8}
+        _, _, output, width, height = self.node.calculate_size(
+            "off", "Fit", 1.0, "FHD 1080P", "16:9 Widescreen",
+            fit_edge="Long", latent=latent)
+        self.assertEqual((width, height), (1440, 1080))
+        out_mask = output["noise_mask"]
+        self.assertEqual(tuple(out_mask.shape), (1, 1, 1080, 1440))
+        # With an accidental Crop the top marker row would be cropped away.
+        self.assertGreater(float(out_mask[0, 0, 0, 720]), 0.5)
+
 
 @unittest.skipIf(torch is None, "PyTorch is provided by the ComfyUI runtime, not this test interpreter")
 class SizeSelectMaskOnlyTests(unittest.TestCase):

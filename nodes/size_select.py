@@ -290,7 +290,7 @@ class WOSAI_SizeSelect:
             noise_mask = latent.get("noise_mask")
             if isinstance(noise_mask, torch.Tensor) and noise_mask.ndim in {2, 3, 4}:
                 out_latent["noise_mask"] = self._resize_spatial_mask(
-                    noise_mask, actual_w, actual_h, scale_method != "Scale"
+                    noise_mask, actual_w, actual_h, scale_method == "Crop"
                 )
             logger.debug(
                 "SizeSelect latent pixel=(%s,%s) latent_shape=%s",
