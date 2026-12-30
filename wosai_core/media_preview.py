@@ -595,7 +595,18 @@ def save_video_preview(value: Any, side: str) -> dict[str, Any]:
         try:
             _export_video(value, save_to, staging)
             filename = _compare_filename(side, _digest_file(staging), ".mp4")
-            os.replace(staging, directory / filename)
+            target = directory / filename
+            reuse = False
+            try:
+                if target.is_file() and target.stat().st_size == staging.stat().st_size:
+                    _keep_alive(target)
+                    reuse = True
+            except OSError:
+                reuse = False
+            if reuse:
+                _unlink_quietly(staging)
+            else:
+                os.replace(staging, target)
         except Exception:
             _unlink_quietly(staging)
             return unknown_preview()

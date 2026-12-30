@@ -451,6 +451,15 @@ class VideoPreviewTests(MediaPreviewTestCase):
         self.assertEqual(exported.read_bytes(), source.read_bytes() + b"|trimmed")
         self.assertEqual(len(self.temp_listing()), 1)
 
+    def test_trimmed_video_reuses_existing_target_when_replace_fails(self):
+        source = self.write_mp4("locked.mp4")
+        first = media_preview.save_video_preview(StubVideo(source=source, trim=(1.0, 2.0)), "a")
+        with mock.patch.object(media_preview.os, "replace", side_effect=PermissionError("locked")):
+            second = media_preview.save_video_preview(StubVideo(source=source, trim=(1.0, 2.0)), "a")
+        self.assertEqual(second["kind"], "video")
+        self.assertEqual(second["filename"], first["filename"])
+        self.assertEqual(len(self.temp_listing()), 1)
+
     def test_trimmed_video_without_exporter_degrades_instead_of_showing_untrimmed_frames(self):
         source = self.write_mp4("no-exporter.mp4")
         video = StubVideo(source=source, trim=(1.0, 2.0))
