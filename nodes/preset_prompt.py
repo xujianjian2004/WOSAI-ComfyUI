@@ -221,7 +221,11 @@ class WOSAI_PresetPromptSelector:
         if prompt_cn or prompt_en:
             return prompt_cn, prompt_en
         presets = _normalize_presets(presets_data)
-        index = max(0, min(int(active_index or 0), len(presets) - 1))
+        try:
+            active_value = int(active_index or 0)
+        except (TypeError, ValueError):
+            active_value = 0
+        index = max(0, min(active_value, len(presets) - 1))
         selected = presets[index]
         return selected["prompt_cn"], selected["prompt_en"]
 

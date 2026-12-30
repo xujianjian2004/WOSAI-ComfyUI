@@ -76,11 +76,23 @@ class WOSAI_Selector:
         settings_json: str = DEFAULT_SETTINGS_JSON,
     ) -> "bool | str":
         labels = normalize_labels(labels_json)
-        if not 1 <= int(columns) <= MAX_COLUMNS:
+        try:
+            columns_value = int(columns)
+            selected_value = int(selected_index)
+        except (TypeError, ValueError):
+            return "columns and selected_index must be integers"
+        if not 1 <= columns_value <= MAX_COLUMNS:
             return f"columns must be between 1 and {MAX_COLUMNS}"
-        if not 0 <= int(selected_index) < len(labels):
+        if not 0 <= selected_value < len(labels):
             return f"selected_index must be between 0 and {len(labels) - 1}"
         return True
+
+    @staticmethod
+    def _as_int(value: object, default: int = 0) -> int:
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return default
 
     @classmethod
     def IS_CHANGED(
@@ -90,7 +102,7 @@ class WOSAI_Selector:
         columns: int = MAX_COLUMNS,
         settings_json: str = DEFAULT_SETTINGS_JSON,
     ) -> tuple:
-        return int(selected_index), str(labels_json), int(columns)
+        return cls._as_int(selected_index), str(labels_json), cls._as_int(columns, MAX_COLUMNS)
 
     def select(
         self,
@@ -100,7 +112,7 @@ class WOSAI_Selector:
         settings_json: str = DEFAULT_SETTINGS_JSON,
     ) -> tuple:
         labels = normalize_labels(labels_json)
-        index = max(0, min(int(selected_index), len(labels) - 1))
+        index = max(0, min(self._as_int(selected_index), len(labels) - 1))
         return (index,)
 
 

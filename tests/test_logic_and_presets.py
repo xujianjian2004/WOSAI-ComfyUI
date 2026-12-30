@@ -13,6 +13,7 @@ except ModuleNotFoundError:
 
 from nodes.logic_switch import WOSAI_LogicSwitch
 from nodes.preset_prompt import DEFAULT_PRESETS, WOSAI_PresetPromptSelector, _normalize_presets
+from nodes.selector import MAX_COLUMNS, WOSAI_Selector
 if torch is not None:
     from nodes.size_select import MIN_DIMENSION, WOSAI_SizeSelect, _align, _align_grid, _fit_scale
 
@@ -54,6 +55,10 @@ class PresetPromptSelectorTests(unittest.TestCase):
             {"label": "two", "prompt_cn": "乙", "prompt_en": "B"},
         ])
         self.assertEqual(self.node.select_preset(1, payload, prompt_cn="", prompt_en=""), ("乙", "B"))
+        self.assertEqual(
+            self.node.select_preset("bad-index", payload, prompt_cn="", prompt_en=""),
+            ("甲", "A"),
+        )
 
     def test_catalog_defaults_provide_at_least_nine_presets_per_category(self):
         required = self.node.INPUT_TYPES()["required"]
@@ -99,6 +104,16 @@ class PresetPromptSelectorTests(unittest.TestCase):
             "prompt_en": "clay style",
         }]))
         self.assertEqual(presets[0]["thumbnail"], "assets/presets/clay-style.webp")
+
+
+class SelectorValidationTests(unittest.TestCase):
+    def test_invalid_integer_arguments_return_validation_errors(self):
+        self.assertIn("integers", WOSAI_Selector.VALIDATE_INPUTS("bad", '["a","b"]', 2))
+        self.assertIn("integers", WOSAI_Selector.VALIDATE_INPUTS("0", '["a"]', "bad"))
+        self.assertEqual(
+            WOSAI_Selector.IS_CHANGED("bad", '["a"]', "bad"), (0, '["a"]', MAX_COLUMNS)
+        )
+        self.assertEqual(WOSAI_Selector().select("bad", '["a","b"]'), (0,))
 
 
 @unittest.skipIf(torch is None, "PyTorch is provided by the ComfyUI runtime, not this test interpreter")
