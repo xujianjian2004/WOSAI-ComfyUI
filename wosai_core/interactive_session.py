@@ -57,6 +57,8 @@ class InteractiveSessionStore:
             return True
 
     def submit(self, node_id: str, result: dict[str, Any]) -> bool:
+        if not isinstance(result, dict):
+            return False
         with self._lock:
             session = self._sessions.get(str(node_id))
             if session is None or session.event.is_set():
@@ -128,7 +130,14 @@ def setup_routes() -> None:
         if action == "heartbeat":
             ok = STORE.heartbeat(node_id)
         elif action == "confirm":
-            ok = STORE.submit(node_id, data.get("result") or {})
+            result = data.get("result")
+            if result is None:
+                result = {}
+            if not isinstance(result, dict):
+                return web.json_response(
+                    {"status": "error", "message": "result must be an object"}, status=400
+                )
+            ok = STORE.submit(node_id, result)
         elif action == "cancel":
             ok = STORE.cancel(node_id)
         else:

@@ -60,6 +60,24 @@ class EditGeometryTests(unittest.TestCase):
         scaled = scale_crop_params(parse_crop_params({"x": 10, "y": 20, "width": 50, "height": 40}, 100, 100), 200, 200)
         self.assertEqual((scaled["x"], scaled["y"], scaled["width"], scaled["height"]), (20, 40, 100, 80))
 
+    def test_parse_crop_params_preserves_stored_source_size(self):
+        stored = parse_crop_params(
+            {"x": 10, "y": 20, "width": 50, "height": 40, "source_width": 100, "source_height": 80},
+            200, 160,
+        )
+        self.assertEqual((stored["source_width"], stored["source_height"]), (100, 80))
+        partial = parse_crop_params(
+            {"x": 1, "y": 1, "width": 10, "height": 10, "source_width": 100}, 200, 160,
+        )
+        self.assertEqual((partial["source_width"], partial["source_height"]), (200, 160))
+
+    def test_scale_crop_params_clamps_to_max_dimension(self):
+        scaled = scale_crop_params(
+            {"x": 0, "y": 0, "width": 16000, "height": 100, "source_width": 100, "source_height": 100},
+            1000, 1000,
+        )
+        self.assertEqual(scaled["width"], 16384)
+
     def test_crop_placement_expansion_and_crop(self):
         expand = crop_placement(parse_crop_params({"x": -10, "y": -5, "width": 80, "height": 70}, 64, 64))
         self.assertEqual((expand["dst_x"], expand["dst_y"]), (10, 5))
@@ -125,6 +143,33 @@ class InteractiveSessionTests(unittest.TestCase):
         self.assertIsNone(store.wait("4", timeout=0.01))
         self.assertIsNone(store.get("4"))
 
+    def test_submit_rejects_non_dict_result(self):
+        store = InteractiveSessionStore()
+        store.create("5", {})
+        self.assertFalse(store.submit("5", "not-a-dict"))
+        self.assertTrue(store.submit("5", {"x": 1}))
+        self.assertEqual(store.wait("5", timeout=0.1), {"x": 1})
+
+    def test_saved_crop_cache_is_bounded_lru(self):
+        from nodes import interactive_crop as module
+        module._SAVED.clear()
+        self.addCleanup(module._SAVED.clear)
+        limit = module._SAVED_LIMIT
+        for index in range(limit + 5):
+            module._remember(f"lru-{index}", {"x": index})
+        self.assertEqual(len(module._SAVED), limit)
+        self.assertIsNone(module._recall("lru-0"))
+        self.assertEqual(module._recall(f"lru-{limit + 4}"), {"x": limit + 4})
+        self.assertIsNotNone(module._recall("lru-5"))
+        # Recalling lru-5 refreshed its recency, so the next store evicts lru-6.
+        module._remember(f"lru-{limit + 5}", {"x": 0})
+        self.assertEqual(len(module._SAVED), limit)
+        self.assertIsNone(module._recall("lru-6"))
+        self.assertIsNotNone(module._recall("lru-5"))
+        module._remember("", {"x": 1})
+        self.assertNotIn("", module._SAVED)
+        self.assertIsNone(module._recall(""))
+
 
 @unittest.skipIf(torch is None, "torch is unavailable")
 class EditTensorTests(unittest.TestCase):
@@ -177,6 +222,21 @@ class EditTensorTests(unittest.TestCase):
         self.assertEqual(tuple(image.shape), (1, 8, 8, 3))
         self.assertEqual(out, "{}")
 
+    def test_interactive_crop_scales_saved_crop_to_new_source_size(self):
+        tensor = torch.ones((1, 16, 16, 3), dtype=torch.float32)
+        saved = json.dumps({
+            "x": 2, "y": 2, "width": 4, "height": 4, "source_width": 8, "source_height": 8,
+        })
+        image, mask, out = WOSAI_InteractiveCrop().interactive_crop(
+            tensor, "auto", saved, "#000000", "scale-node",
+        )
+        payload = json.loads(out)
+        self.assertEqual((payload["x"], payload["y"]), (4, 4))
+        self.assertEqual((payload["width"], payload["height"]), (8, 8))
+        self.assertEqual((payload["source_width"], payload["source_height"]), (16, 16))
+        self.assertEqual(tuple(image.shape), (1, 8, 8, 3))
+        self.assertEqual(tuple(mask.shape), (1, 8, 8))
+
 
 @unittest.skipIf(web is None, "aiohttp is not installed")
 class InteractiveSessionRouteTests(unittest.IsolatedAsyncioTestCase):
@@ -222,3 +282,14 @@ class InteractiveSessionRouteTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await confirm.json())["status"], "ok")
         worker.join(timeout=1)
         self.assertFalse(worker.is_alive())
+
+    async def test_confirm_rejects_non_object_result(self):
+        self.module.STORE.create("43", {})
+        bad = await self.client.post("/wosai/interactive_session", json={
+            "node_id": "43", "action": "confirm", "result": "bad",
+        })
+        self.assertEqual(bad.status, 400)
+        ok = await self.client.post("/wosai/interactive_session", json={
+            "node_id": "43", "action": "confirm", "result": {"x": 1},
+        })
+        self.assertEqual((await ok.json())["status"], "ok")

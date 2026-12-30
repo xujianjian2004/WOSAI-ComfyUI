@@ -18,8 +18,20 @@ def _number(value: Any, default: float = 0.0) -> float:
     return number
 
 
+def _dimension(value: Any, fallback: int) -> int:
+    try:
+        number = int(round(_number(value, fallback)))
+    except (OverflowError, ValueError):
+        return fallback
+    return number if number > 0 else fallback
+
+
 def parse_crop_params(raw: Any, source_w: int, source_h: int) -> dict[str, int] | None:
-    """Validate crop parameters; coordinates may be negative for expansion."""
+    """Validate crop parameters; coordinates may be negative for expansion.
+
+    A crop payload saved from an earlier run carries its own ``source_width`` /
+    ``source_height``; keep them so callers can scale the box onto a new image.
+    """
     if isinstance(raw, str):
         text = raw.strip()
         if not text:
@@ -36,9 +48,15 @@ def parse_crop_params(raw: Any, source_w: int, source_h: int) -> dict[str, int] 
     height = int(round(_number(raw.get("height"), source_h)))
     if width <= 0 or height <= 0 or width > MAX_DIMENSION or height > MAX_DIMENSION:
         return None
+    stored_w = _dimension(raw.get("source_width"), 0)
+    stored_h = _dimension(raw.get("source_height"), 0)
+    if stored_w > 0 and stored_h > 0:
+        out_w, out_h = stored_w, stored_h
+    else:
+        out_w, out_h = int(source_w), int(source_h)
     return {
         "x": x, "y": y, "width": width, "height": height,
-        "source_width": int(source_w), "source_height": int(source_h),
+        "source_width": out_w, "source_height": out_h,
     }
 
 
@@ -51,8 +69,8 @@ def scale_crop_params(params: dict[str, int], new_w: int, new_h: int) -> dict[st
     return {
         "x": int(round(params["x"] * sx)),
         "y": int(round(params["y"] * sy)),
-        "width": max(1, int(round(params["width"] * sx))),
-        "height": max(1, int(round(params["height"] * sy))),
+        "width": min(MAX_DIMENSION, max(1, int(round(params["width"] * sx)))),
+        "height": min(MAX_DIMENSION, max(1, int(round(params["height"] * sy)))),
         "source_width": int(new_w),
         "source_height": int(new_h),
     }

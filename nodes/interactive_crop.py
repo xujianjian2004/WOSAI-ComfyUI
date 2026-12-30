@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from collections import OrderedDict
 
 from wosai_core.batch_image import parse_pad_color
 from wosai_core.config import CATEGORY_PREFIX
@@ -12,7 +13,27 @@ from wosai_core.crop_geometry import parse_crop_params, scale_crop_params
 from wosai_core.crop_tensor import apply_crop_params
 from wosai_core.interactive_session import DEFAULT_TIMEOUT, STORE, emit_event
 
-_SAVED: dict[str, dict[str, int]] = {}
+_SAVED_LIMIT = 256
+_SAVED: OrderedDict[str, dict[str, int]] = OrderedDict()
+
+
+def _remember(node_id: str, params: dict[str, int]) -> None:
+    """Store the latest crop for a node id, evicting the oldest beyond the limit."""
+    if not node_id:
+        return
+    _SAVED[node_id] = params
+    _SAVED.move_to_end(node_id)
+    while len(_SAVED) > _SAVED_LIMIT:
+        _SAVED.popitem(last=False)
+
+
+def _recall(node_id: str) -> dict[str, int] | None:
+    if not node_id:
+        return None
+    saved = _SAVED.get(node_id)
+    if saved is not None:
+        _SAVED.move_to_end(node_id)
+    return saved
 
 
 def _save_preview(image, node_id: str) -> str:
@@ -92,7 +113,7 @@ class WOSAI_InteractiveCrop:
         height, width = int(image.shape[1]), int(image.shape[2])
         pad_rgb = parse_pad_color(pad_color)
         node_id = str(unique_id or "")
-        saved = _SAVED.get(node_id)
+        saved = _recall(node_id)
 
         explicit = parse_crop_params(crop_json, width, height)
         if explicit is not None and explicit["source_width"] != width:
@@ -124,7 +145,7 @@ class WOSAI_InteractiveCrop:
         if params is None:
             return self._passthrough(image)
 
-        _SAVED[node_id] = params
+        _remember(node_id, params)
         cropped, mask = apply_crop_params(image, params, pad_rgb)
         return cropped, mask, json.dumps(params, ensure_ascii=False)
 
