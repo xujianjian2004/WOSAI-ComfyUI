@@ -88,20 +88,23 @@ def safe_video_path(input_dir: str, relative: Any) -> str | None:
     relative = relative.replace("\\", "/").strip()
     if (
         not input_dir
+        or len(relative) > 1024
+        or any(ord(char) < 32 for char in relative)
         or relative.startswith("/")
         or os.path.isabs(relative)
+        or re.match(r"^[A-Za-z]:", relative)
         or ".." in relative.split("/")
     ):
         return None
-    root = os.path.realpath(input_dir)
-    candidate = os.path.abspath(os.path.join(input_dir, relative))
-    if os.path.islink(candidate):
-        return None
-    real_candidate = os.path.realpath(candidate)
     try:
+        root = os.path.realpath(input_dir)
+        candidate = os.path.abspath(os.path.join(input_dir, relative))
+        if os.path.islink(candidate):
+            return None
+        real_candidate = os.path.realpath(candidate)
         if os.path.commonpath([root, real_candidate]) != root:
             return None
-    except ValueError:
+    except (OSError, ValueError):
         return None
     if os.path.splitext(candidate)[1].lower() not in VIDEO_EXTENSIONS:
         return None

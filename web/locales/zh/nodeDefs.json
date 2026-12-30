@@ -178,16 +178,34 @@
   "WOSAI_BatchLoadImages": {
     "display_name": "批量加载图片",
     "category": "🟠 WOSAI Studio / 图像",
-    "description": "将列表中的输入图片加载为一个批次，或按序号选取单张图片。",
+    "description": "加载上传图片列表或扫描 input/output 文件夹，支持勾选子集、排序、筛选、子目录、RGBA 与遮罩，以及批次 / 单张 / 递增模式。",
     "inputs": {
-      "image_list": { "name": "图片列表", "tooltip": "每行一个输入图片路径，由面板维护" },
-      "max_images": { "name": "最大图片数", "tooltip": "限制加载数量；0 表示加载全部" },
-      "mode": { "name": "模式", "tooltip": "batch 加载全部选中图片；single 按序号选取" },
-      "index": { "name": "序号", "tooltip": "single 模式下的图片序号，从 0 开始" }
+      "image_list": { "name": "图片列表", "tooltip": "每行一个输入图片路径，由面板维护；非空时优先于文件夹路径" },
+      "max_images": { "name": "最大图片数", "tooltip": "限制参与加载的候选图片数量；0 表示不限制" },
+      "mode": { "name": "加载模式", "tooltip": "batch 加载候选图片；single 按序号选取；increment 每次运行递增序号" },
+      "index": { "name": "序号", "tooltip": "single / increment 模式下的起始图片序号，从 0 开始" },
+      "folder_path": { "name": "文件夹路径", "tooltip": "相对所选来源目录的文件夹路径，例如 batch_photos" },
+      "source": { "name": "来源目录", "tooltip": "从 ComfyUI 的 input 或 output 目录读取图片" },
+      "scan_subfolders": { "name": "包含子文件夹", "tooltip": "递归扫描文件夹内的子目录" },
+      "sort": { "name": "排序方式", "tooltip": "按自然文件名、最新修改优先或最早修改优先排序" },
+      "image_filter": { "name": "图像筛选", "tooltip": "按扩展名筛选：All / JPG / PNG / BMP / GIF / TIFF / WEBP / JPG+PNG" },
+      "pictures": { "name": "已选图片", "tooltip": "文件夹模式下勾选的图片 JSON；留空表示全部图片，由面板维护" },
+      "keep_rgba": { "name": "保留透明通道", "tooltip": "以 RGBA 模式加载图片，关闭时转换为 RGB" },
+      "show_extension": { "name": "显示扩展名", "tooltip": "文件名输出是否保留扩展名" },
+      "custom_extension": { "name": "自定义扩展名", "tooltip": "非空时覆盖扩展名输出，无需填写前导点" },
+      "reset_increment": { "name": "重置递增", "tooltip": "从关闭切换到开启时重置该节点的递增计数" },
+      "at_the_end": { "name": "递增到末尾", "tooltip": "increment 模式走完最后一张后重新开始，或停止并提示重置" }
     },
     "outputs": {
       "images": { "name": "图像批次" },
-      "filenames": { "name": "文件名" }
+      "filenames": { "name": "文件名" },
+      "directories": { "name": "图像路径" },
+      "extensions": { "name": "扩展名" },
+      "relative_paths": { "name": "相对路径" },
+      "index": { "name": "序号" },
+      "total": { "name": "图像总数" },
+      "masks": { "name": "透明遮罩" },
+      "output_names": { "name": "保存文件名" }
     }
   },
   "WOSAI_PromptQueue": {

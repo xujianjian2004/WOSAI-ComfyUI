@@ -59,7 +59,7 @@ async function readTxt(file) {
 
 function createPromptQueueUI(node) {
     ensureWosaiStyles([
-        ["wosai-ai-tools-css", new URL("./styles/ai-tools.css?v=1", import.meta.url).href],
+        ["wosai-ai-tools-css", new URL("./styles/ai-tools.css?v=3", import.meta.url).href],
     ]);
     const jsonWidget = getWidget(node, "prompts_json");
     hideSerializableWidget(jsonWidget);

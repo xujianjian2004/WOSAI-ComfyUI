@@ -105,7 +105,9 @@ class BatchLoadImagesTest(unittest.TestCase):
             with mock.patch.dict(sys.modules, {"folder_paths": fake}):
                 node = batch_load_images.WOSAI_BatchLoadImages()
                 self.assertIn("out of range", node.VALIDATE_INPUTS("a.png", mode="single", index=3))
-                self.assertIn("image_list is empty", node.VALIDATE_INPUTS("  "))
+                self.assertEqual(
+                    node.VALIDATE_INPUTS("  "), "image_list or folder_path is required"
+                )
                 self.assertEqual(node.VALIDATE_INPUTS("missing.png"), "No valid images in image_list")
                 self.assertEqual(node.VALIDATE_INPUTS("bad.png"), "No valid images in image_list")
                 self.assertTrue(node.VALIDATE_INPUTS("a.png\nb.png"))
@@ -126,16 +128,48 @@ class BatchLoadImagesTest(unittest.TestCase):
             fake = FakeFolderPaths(tmp)
             with mock.patch.dict(sys.modules, {"folder_paths": fake}):
                 node = batch_load_images.WOSAI_BatchLoadImages()
-                images, names = node.load_images("a.png\nb.png", mode="batch")
+                (
+                    images,
+                    names,
+                    directories,
+                    extensions,
+                    relatives,
+                    selected,
+                    total,
+                    masks,
+                    output_names,
+                ) = node.load_images("a.png\nb.png", mode="batch")
                 self.assertEqual(tuple(images.shape), (2, 6, 8, 3))
                 self.assertEqual(names, "a.png\nb.png")
-                single, one_name = node.load_images(
+                self.assertEqual(len(directories.splitlines()), 2)
+                self.assertEqual(extensions, "png\npng")
+                self.assertEqual(relatives, "a.png\nb.png")
+                self.assertEqual((selected, total), (0, 2))
+                self.assertEqual(tuple(masks.shape), (2, 6, 8))
+                self.assertEqual(output_names, "a\nb")
+                (
+                    single,
+                    one_name,
+                    _,
+                    _,
+                    one_relative,
+                    one_index,
+                    one_total,
+                    one_mask,
+                    one_output,
+                ) = node.load_images(
                     "a.png\nb.png", max_images=2, mode="single", index=1
                 )
                 self.assertEqual(tuple(single.shape), (1, 6, 8, 3))
                 self.assertEqual(one_name, "b.png")
+                self.assertEqual(one_relative, "b.png")
+                self.assertEqual((one_index, one_total), (1, 2))
+                self.assertEqual(tuple(one_mask.shape), (1, 6, 8))
+                self.assertEqual(one_output, "b")
                 self.assertIn("out of range", node.VALIDATE_INPUTS("a.png", mode="single", index=3))
-                self.assertIn("image_list is empty", node.VALIDATE_INPUTS("  "))
+                self.assertEqual(
+                    node.VALIDATE_INPUTS("  "), "image_list or folder_path is required"
+                )
                 self.assertEqual(
                     node.VALIDATE_INPUTS("missing.png"),
                     "No valid images in image_list",
@@ -178,6 +212,9 @@ class VideoLoadTest(unittest.TestCase):
             )
             self.assertIsNotNone(video_load.safe_video_path(tmp, "root.mp4"))
             self.assertIsNone(video_load.safe_video_path(tmp, "../root.mp4"))
+            self.assertIsNone(video_load.safe_video_path(tmp, "C:relative.mp4"))
+            self.assertIsNone(video_load.safe_video_path(tmp, "root.mp4\x00"))
+            self.assertIsNone(video_load.safe_video_path(tmp, "a" * 1025 + ".mp4"))
             self.assertIsNone(video_load.safe_video_path(tmp, os.path.join(tmp, "root.mp4")))
             self.assertIsNone(video_load.safe_video_path(tmp, "ignore.txt"))
             outside_dir = os.path.join(tempfile.gettempdir(), "wosai_video_outside")

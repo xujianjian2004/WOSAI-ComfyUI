@@ -35,7 +35,7 @@
     "web/preset-prompt.js?v=17",
     "web/reset-defaults.js?v=3",
     "web/device-info.js?v=22",
-    "web/batch-load-images.js?v=1",
+    "web/batch-load-images.js?v=3",
     "web/prompt-queue.js?v=1",
     "web/video-load.js?v=1"
   ],
@@ -55,7 +55,7 @@
     "web/styles/media-tools.css?v=24",
     "web/styles/preset-prompt.css?v=52",
     "web/styles/device-info.css?v=13",
-    "web/styles/ai-tools.css?v=1"
+    "web/styles/ai-tools.css?v=3"
   ],
   "tags": [
     "canvas",

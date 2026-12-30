@@ -45,12 +45,21 @@ def setup_routes():
 
         if not filename:
             return web.json_response({"error": "missing filename"}, status=400)
+        if type_ not in ("input", "output", "temp"):
+            return web.json_response({"error": "invalid type"}, status=400)
+        if (
+            len(filename) > 1024
+            or len(subfolder) > 1024
+            or any(ord(char) < 32 for char in f"{filename}{subfolder}")
+            or "[" in filename
+        ):
+            return web.json_response({"error": "invalid path"}, status=400)
 
         try:
             # folder_paths.get_annotated_filepath 认的是 "filename [type]" 这种标注格式，
             # 和 LoadImage 组件、/view 接口用的是同一套解析逻辑。
             # 如果你的 ComfyUI 版本 folder_paths 签名不同，这里按你本地实际 API 调整。
-            annotated = f"{filename} [{type_}]" if "[" not in filename else filename
+            annotated = f"{filename} [{type_}]"
             if subfolder:
                 annotated = f"{os.path.join(subfolder, filename)} [{type_}]"
             path = folder_paths.get_annotated_filepath(annotated)
@@ -64,5 +73,5 @@ def setup_routes():
             with Image.open(path) as im:
                 w, h = im.size
             return web.json_response({"width": w, "height": h})
-        except Exception as e:
-            return web.json_response({"error": str(e)}, status=404)
+        except Exception:
+            return web.json_response({"error": "invalid image"}, status=404)

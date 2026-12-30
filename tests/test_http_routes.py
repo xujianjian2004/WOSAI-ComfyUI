@@ -19,7 +19,7 @@ except ImportError:  # aiohttp 由 ComfyUI 运行环境提供，打包环境里�
     TestClient = None
     TestServer = None
 
-from wosai_core import device_info
+from wosai_core import batch_images, device_info
 
 
 def _register_routes() -> tuple[web.RouteTableDef, object, object]:
@@ -50,6 +50,7 @@ def _register_routes() -> tuple[web.RouteTableDef, object, object]:
         preset_library = importlib.util.module_from_spec(library_spec)
         library_spec.loader.exec_module(preset_library)
         device_info.setup_routes()
+        batch_images.setup_routes()
     finally:
         if previous is None:
             sys.modules.pop("server", None)
@@ -201,6 +202,86 @@ class HttpRouteIntegrationTests(unittest.IsolatedAsyncioTestCase):
             headers={"Origin": "https://example.invalid", "Sec-Fetch-Site": "cross-site"},
         )
         self.assertEqual(response.status, 403)
+
+    async def test_batch_images_routes_list_folders_and_guards(self):
+        input_dir = Path(self.tmp_dir.name) / "input"
+        output_dir = Path(self.tmp_dir.name) / "output"
+        (input_dir / "album" / "sub").mkdir(parents=True)
+        output_dir.mkdir(parents=True)
+        for relative in ("album/photo_10.png", "album/photo_2.png", "album/sub/photo_1.jpg"):
+            target = input_dir / relative
+            target.write_bytes(b"x")
+        (output_dir / "posted.png").write_bytes(b"x")
+        fake = types.SimpleNamespace(
+            get_input_directory=lambda: str(input_dir),
+            get_output_directory=lambda: str(output_dir),
+        )
+        with patch.dict(sys.modules, {"folder_paths": fake}):
+            response = await self.client.get(
+                "/wosai/batch_images/list",
+                params={"folder": "album", "filter": "All", "sort": "name"},
+            )
+            self.assertEqual(response.status, 200)
+            payload = await response.json()
+            self.assertEqual(
+                payload["images"],
+                [
+                    "album/photo_2.png",
+                    "album/photo_10.png",
+                    "album/sub/photo_1.jpg",
+                ],
+            )
+            self.assertTrue(all("-" in item["v"] for item in payload["pictures"]))
+
+            response = await self.client.get(
+                "/wosai/batch_images/list",
+                params={"folder": "album", "sort": "newest first"},
+            )
+            self.assertEqual(response.status, 200)
+            self.assertEqual((await response.json())["total"], 3)
+
+            response = await self.client.get(
+                "/wosai/batch_images/list", params={"folder": "missing"}
+            )
+            self.assertEqual(response.status, 400)
+            response = await self.client.get(
+                "/wosai/batch_images/list", params={"filter": "BOGUS"}
+            )
+            self.assertEqual(response.status, 400)
+            response = await self.client.get(
+                "/wosai/batch_images/list", params={"source": "bogus"}
+            )
+            self.assertEqual(response.status, 400)
+
+            response = await self.client.get(
+                "/wosai/batch_images/folders", params={"folder": "album"}
+            )
+            self.assertEqual(response.status, 200)
+            self.assertEqual((await response.json())["folders"], ["sub"])
+            response = await self.client.get(
+                "/wosai/batch_images/folders", params={"folder": "missing"}
+            )
+            self.assertEqual(response.status, 400)
+
+            response = await self.client.get(
+                "/wosai/batch_images/list", params={"source": "output"}
+            )
+            self.assertEqual(response.status, 200)
+            self.assertEqual((await response.json())["images"], ["posted.png"])
+
+            response = await self.client.get(
+                "/wosai/batch_images/list",
+                headers={
+                    "Origin": "https://example.invalid",
+                    "Sec-Fetch-Site": "cross-site",
+                },
+            )
+            self.assertEqual(response.status, 403)
+            response = await self.client.get(
+                "/wosai/batch_images/thumb",
+                params={"name": "../outside.png"},
+            )
+            self.assertEqual(response.status, 404)
 
     async def test_device_info_refresh_uses_requested_cache_scope(self):
         payload = {"health": {"score": 100}}

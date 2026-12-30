@@ -55,6 +55,13 @@ try:
 except Exception as e:
     print(f"[WOSAI-ComfyUI] device info API unavailable: {e}")
 
+# ── Batch image folder listing API (/wosai/batch_images/list) ──
+try:
+    from wosai_core.batch_images import setup_routes as _setup_batch_images
+    _setup_batch_images()
+except Exception as e:
+    print(f"[WOSAI-ComfyUI] batch image API unavailable: {e}")
+
 # ── Video metadata API (/wosai/video_metadata) ──
 try:
     from wosai_core.video_load import setup_routes as _setup_video_metadata

@@ -42,10 +42,13 @@ const BUDGETS = Object.freeze({
     // 文本列表、按行拆分、加载视频与视频信息）及 WOSAI 面板/核心模块后，
     // 主 JS 实测 ≈1573.2 KiB、样式 ≈249.2 KiB；主 JS 上调至 1_630_000
     // （≈1591.8 KiB，保留约 18.6 KiB 余量），样式维持 256_000（≈250 KiB）。
-    mainJavaScript: 1_630_000,
+    // 2026-12-30 再校准：批量加载图片接入目录浏览、勾选子集、排序、缩略图、
+    // 遮罩与保存名后，主 JS 实测 ≈1595.3 KiB、样式 ≈251.3 KiB；上调至
+    // 1_670_000（≈1630.9 KiB）与 262_000（≈255.9 KiB），保留约 35 / 4.6 KiB 余量。
+    mainJavaScript: 1_670_000,
     largestMainFile: 107_000,
     lazyPinyin: 600_000,
-    styles: 256_000,
+    styles: 262_000,
     largestStyle: 64_000,
     mutationObservers: 10,
     intervals: 3,

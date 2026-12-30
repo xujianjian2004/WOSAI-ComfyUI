@@ -29,7 +29,9 @@ export const FEATURE_REGISTRY = Object.freeze([
     },
     {
         id: "batch-load-images", name: "Batch Load Images", category: FEATURE_CATEGORIES.workflowNodes,
-        kind: "node", entry: ["nodes/batch_load_images.py", "web/batch-load-images.js"], surfaces: ["node"],
+        kind: "node", entry: [
+            "nodes/batch_load_images.py", "wosai_core/batch_images.py", "web/batch-load-images.js",
+        ], surfaces: ["node"],
         persistence: ["workflow", "server"], compatibility: ["classic", "nodes2"], status: "active",
     },
     {

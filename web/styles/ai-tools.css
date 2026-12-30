@@ -113,6 +113,99 @@
   background: var(--ws-surface);
   border: var(--ws-border-width-thin) solid var(--ws-border-muted);
   border-radius: var(--ws-radius-sm);
+  cursor: pointer;
+  transition: border-color var(--ws-transition-fast), background var(--ws-transition-fast);
+}
+
+.wosai-ai-card.is-selected {
+  background: var(--ws-accent-dim);
+  border-color: var(--ws-accent);
+}
+
+.wosai-ai-card.is-selected .wosai-ai-label {
+  color: var(--ws-accent);
+}
+
+.wosai-ai-card.is-dimmed .wosai-ai-thumb img {
+  opacity: 0.35;
+}
+
+.wosai-ai-card.is-current {
+  outline: var(--ws-border-width-thin) solid var(--ws-accent);
+}
+
+.wosai-ai-more {
+  grid-column: 1 / -1;
+}
+
+.wosai-ai-browse {
+  position: fixed;
+  z-index: var(--ws-z-popover);
+  display: flex;
+  flex-direction: column;
+  width: var(--ws-panel-width-sm);
+  max-height: var(--ws-ai-list-max-h);
+  color: var(--ws-text);
+  font-family: var(--ws-font-family);
+  font-size: var(--ws-text-base);
+  background: var(--ws-surface-raised);
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius);
+  box-shadow: var(--ws-shadow-panel);
+}
+
+.wosai-ai-browse-path {
+  padding: var(--ws-gap-sm) var(--ws-gap);
+  overflow-wrap: anywhere;
+  color: var(--ws-text-secondary);
+  border-bottom: var(--ws-border-width-thin) solid var(--ws-border-muted);
+}
+
+.wosai-ai-browse-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--ws-gap-2xs);
+  padding: var(--ws-gap-xs);
+  overflow-y: auto;
+}
+
+.wosai-ai-browse-row {
+  width: 100%;
+  padding: var(--ws-gap-xs) var(--ws-gap-sm);
+  overflow: hidden;
+  color: var(--ws-text);
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: transparent;
+  border: none;
+  border-radius: var(--ws-radius-sm);
+  cursor: pointer;
+}
+
+.wosai-ai-browse-row:hover {
+  color: var(--ws-accent);
+  background: var(--ws-accent-dim);
+}
+
+.wosai-ai-browse-row.is-up {
+  color: var(--ws-text-secondary);
+}
+
+.wosai-ai-browse-empty {
+  padding: var(--ws-gap-sm);
+  color: var(--ws-text-muted);
+  font-size: var(--ws-text-sm);
+}
+
+.wosai-ai-browse-foot {
+  display: flex;
+  gap: var(--ws-gap-xs);
+  justify-content: flex-end;
+  padding: var(--ws-gap-xs);
+  border-top: var(--ws-border-width-thin) solid var(--ws-border-muted);
 }
 
 .wosai-ai-card-head {

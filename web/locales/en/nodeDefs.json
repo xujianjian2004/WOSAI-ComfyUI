@@ -178,16 +178,34 @@
   "WOSAI_BatchLoadImages": {
     "display_name": "Batch Load Images",
     "category": "🟠 Image",
-    "description": "Load listed input images into one batch or pick a single index.",
+    "description": "Load an uploaded image list or scan an input/output folder with picked subsets, sorting, filtering, subfolders, RGBA/mask, and batch / single / increment modes.",
     "inputs": {
-      "image_list": { "name": "Image list", "tooltip": "One input image path per line, managed by the panel" },
-      "max_images": { "name": "Max images", "tooltip": "Limit loaded images; 0 loads all" },
-      "mode": { "name": "Mode", "tooltip": "batch loads all selected images; single picks index" },
-      "index": { "name": "Index", "tooltip": "0-based image index in single mode" }
+      "image_list": { "name": "Image list", "tooltip": "One input image path per line, managed by the panel; takes priority over folder path" },
+      "max_images": { "name": "Max images", "tooltip": "Limit candidate images loaded; 0 means no limit" },
+      "mode": { "name": "Mode", "tooltip": "batch loads candidates; single picks by index; increment advances each run" },
+      "index": { "name": "Index", "tooltip": "0-based starting image index in single / increment mode" },
+      "folder_path": { "name": "Folder path", "tooltip": "Folder relative to the selected source directory, e.g. batch_photos" },
+      "source": { "name": "Source", "tooltip": "Read pictures from ComfyUI's input or output directory" },
+      "scan_subfolders": { "name": "Include subfolders", "tooltip": "Recursively scan subdirectories" },
+      "sort": { "name": "Sort order", "tooltip": "Natural file name, newest first, or oldest first" },
+      "image_filter": { "name": "Image filter", "tooltip": "Filter by extension: All / JPG / PNG / BMP / GIF / TIFF / WEBP / JPG+PNG" },
+      "pictures": { "name": "Picked pictures", "tooltip": "JSON list of ticked pictures in folder mode; empty means all pictures, managed by the panel" },
+      "keep_rgba": { "name": "Keep alpha", "tooltip": "Load images as RGBA; converted to RGB when disabled" },
+      "show_extension": { "name": "Show extension", "tooltip": "Keep file extension in filename output" },
+      "custom_extension": { "name": "Custom extension", "tooltip": "Override extension output when non-empty; leading dot is optional" },
+      "reset_increment": { "name": "Reset increment", "tooltip": "Reset this node's increment counter when toggled off to on" },
+      "at_the_end": { "name": "At the end", "tooltip": "In increment mode, restart from the first picture or stop and ask for a reset" }
     },
     "outputs": {
       "images": { "name": "images" },
-      "filenames": { "name": "filenames" }
+      "filenames": { "name": "filenames" },
+      "directories": { "name": "directories" },
+      "extensions": { "name": "extensions" },
+      "relative_paths": { "name": "relative paths" },
+      "index": { "name": "index" },
+      "total": { "name": "total" },
+      "masks": { "name": "masks" },
+      "output_names": { "name": "output names" }
     }
   },
   "WOSAI_PromptQueue": {
