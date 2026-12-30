@@ -1,6 +1,6 @@
 # WOSAI-ComfyUI
 
-WOSAI-ComfyUI v2.1.18 是穿山阅海维护的 ComfyUI 节点与画布增强扩展。它提供 30 个后端节点，以及配色、布局、连线、收藏、运行高亮和画布面板等前端增强能力。
+WOSAI-ComfyUI v2.1.18 是穿山阅海维护的 ComfyUI 节点与画布增强扩展。它提供 15 个后端节点，以及配色、布局、连线、收藏、运行高亮和画布面板等前端增强能力。
 
 ## 界面预览
 
@@ -59,21 +59,6 @@ git clone https://github.com/xujianjian2004/WOSAI-ComfyUI.git
 | `WOSAI_FirstLastFrame` | 图像 | 从图像批次中提取第一帧与最后一帧。 |
 | `WOSAI_GetWidget` | 工具 | 读取已连接目标节点的指定控件或全部控件值。 |
 | `WOSAI_PresetPromptSelector` | 提示词 | 中英文提示词预设管理；默认显示 6 个预设，支持分页、重命名、导入、导出、清空和单条/全部输出切换。 |
-| `WOSAI_BatchImageLoad` | 图像 | 拖拽或选择多张图片上传至临时目录，生成缩略图网格；按 first/largest/smallest 对齐尺寸并输出 IMAGE/MASK 批次与文件名。 |
-| `WOSAI_ModelBrowser` | 模型 | 可视化浏览模型文件与封面/元数据，支持筛选、备注与一键填入模型下拉控件。 |
-| `WOSAI_InteractiveCrop` | 图像 | 在弹窗中交互式框选裁剪或负坐标扩图；支持 auto/interactive/reuse 三种模式，并输出裁剪图像与遮罩。 |
-| `WOSAI_BrushMask` | 图像 | 在画布上用画笔绘制归一化笔画，后端光栅化成 MASK 并按笔画区域裁出图像。 |
-| `WOSAI_BBoxBridge` | 图像 | 把 PointsEditor 输出的归一化矩形框转为裁剪图像与遮罩，支持框序号选择、padding 与填充色。 |
-| `WOSAI_TextBox` | 提示词 | 多行文本框，以内容指纹作为缓存键输出 STRING。 |
-| `WOSAI_TextList` | 提示词 | 合并最多四路上游文本为一个文本列表。 |
-| `WOSAI_SplitLines` | 提示词 | 将多行文本按行拆分为列表，可选忽略空行、去空白、拆分转义换行与 HTML `<br>`。 |
-| `WOSAI_PromptTemplate` | 提示词 | 用 `@1`–`@8` 占位符拼接提示词，支持有限层嵌套替换。 |
-| `WOSAI_PromptBatch` | 提示词 | 按序号从队列取一条提示词；节点内可编辑队列，开启自动递增后每次运行切到下一条。 |
-| `WOSAI_VideoUpload` | 视频 | 拖入或选择本地视频上传到输入目录，输出视频文件名与解析路径。 |
-| `WOSAI_VideoInfo` | 视频 | 读取视频的帧率、帧数、时长与分辨率；OpenCV 不可用时安全返回零值。 |
-| `WOSAI_SeedVault` | 工具 | 限幅种子控制，节点内提供随机、增减、历史回溯与显式入队按钮。 |
-| `WOSAI_OmniSlider2D` | 工具 | 二维拖拽面板输出 X/Y 两路 INT 或 FLOAT，可展开设置范围与步长。 |
-| `WOSAI_Reroute` | 逻辑 | 任意类型透传，右键菜单可切换输入输出端口方向与链路类型。 |
 
 ### SizeSelect
 

@@ -467,55 +467,5 @@
     "selector": "Target widget",
     "includeName": "Include name",
     "includeExtension": "Keep extension"
-  },
-  "batchImageLoad": {
-    "select": "Select Images",
-    "clear": "Clear",
-    "count": "Loaded"
-  },
-  "modelBrowser": {
-    "title": "Model Browser",
-    "close": "Close",
-    "search": "Search models",
-    "nsfw": "Show NSFW",
-    "pick": "Select",
-    "notes": "Notes",
-    "all": "All",
-    "saveNotes": "Save Notes",
-    "saved": "Saved",
-    "saveFailed": "Save failed",
-    "browse": "Browse",
-    "menu": "WOSAI Browse Model"
-  },
-  "interactiveEdit": {
-    "cropTitle": "Crop / Expand",
-    "cropHint": "Drag to draw a box; outside the frame expands the canvas",
-    "confirm": "Confirm",
-    "cancel": "Cancel",
-    "clear": "Clear"
-  },
-  "promptBatch": {
-    "count": "Prompts",
-    "hint": "One prompt per line"
-  },
-  "videoUpload": {
-    "select": "Select / Drop Video",
-    "unsupported": "Unsupported video format",
-    "uploading": "Uploading...",
-    "failed": "Upload failed"
-  },
-  "seedVault": {
-    "random": "Random",
-    "prev": "-1",
-    "next": "+1",
-    "queue": "Queue"
-  },
-  "omniSlider2D": {
-    "settings": "Range",
-    "x": "X",
-    "y": "Y"
-  },
-  "reroute": {
-    "directions": "Port directions"
   }
 }
