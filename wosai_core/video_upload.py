@@ -70,6 +70,23 @@ def unique_video_path(directory: str, name: str) -> str:
     return os.path.join(directory, f"{base} (overflow){ext}")
 
 
+def reserve_video_path(directory: str, name: str) -> str | None:
+    """Atomically claim a unique path so concurrent uploads never overwrite each other."""
+
+    base, ext = os.path.splitext(name)
+    for index in range(1000):
+        candidate = os.path.join(directory, name if index == 0 else f"{base} ({index}){ext}")
+        try:
+            descriptor = os.open(candidate, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+        except FileExistsError:
+            continue
+        except OSError:
+            return None
+        os.close(descriptor)
+        return candidate
+    return None
+
+
 def list_input_videos(input_dir: str, *, limit: int = MAX_VIDEOS) -> list[str]:
     """List video files under ``input_dir`` as sorted relative POSIX paths."""
 
@@ -160,6 +177,7 @@ def setup_routes() -> None:
             os.path.join(folder_paths.get_input_directory(), UPLOAD_SUBFOLDER)
         )
         saved_path: str | None = None
+        reserved_path: str | None = None
         tmp_path: str | None = None
         size = 0
         try:
@@ -175,7 +193,10 @@ def setup_routes() -> None:
                 if name is None:
                     return web.json_response({"error": "Unsupported video extension"}, status=400)
                 os.makedirs(target_dir, exist_ok=True)
-                final_path = unique_video_path(target_dir, name)
+                final_path = reserve_video_path(target_dir, name)
+                if final_path is None:
+                    return web.json_response({"error": "Failed to store video"}, status=500)
+                reserved_path = final_path
                 tmp_path = f"{final_path}.{uuid.uuid4().hex[:8]}.tmp"
                 try:
                     with open(tmp_path, "wb") as handle:
@@ -197,6 +218,7 @@ def setup_routes() -> None:
                         {"error": f"Failed to store video: {error}"}, status=500
                     )
                 tmp_path = None
+                reserved_path = None
                 saved_path = final_path
                 break
         except Exception:
@@ -205,6 +227,11 @@ def setup_routes() -> None:
             if tmp_path is not None:
                 try:
                     os.remove(tmp_path)
+                except OSError:
+                    pass
+            if reserved_path is not None and saved_path is None:
+                try:
+                    os.remove(reserved_path)
                 except OSError:
                     pass
 

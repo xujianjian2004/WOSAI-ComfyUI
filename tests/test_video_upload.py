@@ -16,6 +16,7 @@ from wosai_core import video_upload as video_upload_module
 from wosai_core.video_upload import (
     list_input_videos,
     probe_video,
+    reserve_video_path,
     safe_video_path,
     sanitize_video_name,
     unique_video_path,
@@ -63,6 +64,15 @@ class VideoHelpersTests(unittest.TestCase):
     def test_probe_video_returns_zero_shape_for_invalid_file(self):
         self.assertEqual(probe_video("")["frame_count"], 0)
         self.assertEqual(probe_video("/nonexistent/video.mp4")["fps"], 0.0)
+
+    def test_reserve_path_claims_unique_names_atomically(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first = reserve_video_path(tmp, "clip.mp4")
+            second = reserve_video_path(tmp, "clip.mp4")
+            self.assertEqual(os.path.basename(first), "clip.mp4")
+            self.assertEqual(os.path.basename(second), "clip (1).mp4")
+            self.assertTrue(os.path.isfile(first) and os.path.isfile(second))
+            self.assertNotEqual(first, second)
 
 
 class VideoNodeTests(unittest.TestCase):
