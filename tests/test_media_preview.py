@@ -131,14 +131,21 @@ class ArrayTensor:
 class StubVideo:
     """Duck-typed VIDEO object exposing only the public probe methods."""
 
-    def __init__(self, source=None, trim=(0.0, 0.0), metadata=None, fail_trim=False):
+    def __init__(self, source=None, trim=(0.0, 0.0), metadata=None, fail_trim=False,
+                 fail_save=False):
         self._source = source
         self._trim = trim
         self._metadata = metadata or {}
         self._fail_trim = fail_trim
+        self._fail_save = fail_save
+        self.save_calls = []
 
-    def save_to(self, path, **kwargs):  # noqa: ARG002 - probe target only
-        raise AssertionError("save_to must not be called when a source file exists")
+    def save_to(self, path, **kwargs):
+        if self._fail_save:
+            raise RuntimeError("export failed")
+        self.save_calls.append((path, kwargs))
+        payload = self._source.read_bytes() + b"|trimmed" if self._source else b"trimmed"
+        Path(path).write_bytes(payload)
 
     def get_components(self):
         return object()
@@ -433,13 +440,28 @@ class VideoPreviewTests(MediaPreviewTestCase):
         self.assertEqual(preview["width"], 640)
         self.assertEqual(preview["duration"], 5.0)
 
-    def test_trimmed_video_falls_back_to_a_copy(self):
+    def test_trimmed_video_is_exported_instead_of_copying_the_untrimmed_source(self):
         source = self.write_mp4("trimmed.mp4")
         video = StubVideo(source=source, trim=(1.5, 3.0))
         preview = media_preview.save_video_preview(video, "b")
         self.assertEqual(preview["type"], "temp")
         self.assertEqual(preview["filename"].endswith(".mp4"), True)
+        self.assertEqual(len(video.save_calls), 1, "裁剪过的视频必须交给宿主导出裁剪结果")
+        exported = self.folders.dirs["temp"] / preview["filename"]
+        self.assertEqual(exported.read_bytes(), source.read_bytes() + b"|trimmed")
         self.assertEqual(len(self.temp_listing()), 1)
+
+    def test_trimmed_video_without_exporter_degrades_instead_of_showing_untrimmed_frames(self):
+        source = self.write_mp4("no-exporter.mp4")
+        video = StubVideo(source=source, trim=(1.0, 2.0))
+        video.save_to = None
+        self.assertEqual(media_preview.save_video_preview(video, "a"), {"kind": "unknown"})
+        self.assertEqual(self.temp_listing(), [])
+
+    def test_failed_trim_export_leaves_no_temp_file(self):
+        video = StubVideo(source=self.write_mp4("fail.mp4"), trim=(1.0, 2.0), fail_save=True)
+        self.assertEqual(media_preview.save_video_preview(video, "a"), {"kind": "unknown"})
+        self.assertEqual(self.temp_listing(), [])
 
     def test_temp_copy_is_content_addressed_and_prunes_stale_files(self):
         temp = self.folders.dirs["temp"]
@@ -459,14 +481,27 @@ class VideoPreviewTests(MediaPreviewTestCase):
         self.assertEqual(self.temp_listing(), sorted([first["filename"], recent.name]))
 
     def test_different_sources_never_share_a_copy_name(self):
+        one = self.write_mp4("one.mp4")
+        one.write_bytes(b"one")
+        two = self.write_mp4("two.mp4")
+        two.write_bytes(b"two")
         first = media_preview.save_video_preview(
-            StubVideo(source=self.write_mp4("one.mp4"), trim=(1.0, 2.0)), "a"
+            StubVideo(source=one, trim=(1.0, 2.0)), "a"
         )
         second = media_preview.save_video_preview(
-            StubVideo(source=self.write_mp4("two.mp4"), trim=(1.0, 2.0)), "a"
+            StubVideo(source=two, trim=(1.0, 2.0)), "a"
         )
         self.assertNotEqual(first["filename"], second["filename"])
         self.assertEqual(len(self.temp_listing()), 2)
+
+    def test_unmanaged_source_copy_keeps_the_real_container_suffix(self):
+        source = self.root / "external.webm"
+        source.write_bytes(b"webm-bytes")
+        video = StubVideo(source=source)
+        preview = media_preview.save_video_preview(video, "a")
+        self.assertTrue(preview["filename"].endswith(".webm"))
+        self.assertEqual((self.folders.dirs["temp"] / preview["filename"]).read_bytes(), b"webm-bytes")
+        self.assertEqual(video.save_calls, [], "未裁剪的源文件不需要转码导出")
 
     def test_unknown_trim_window_is_treated_as_trimmed(self):
         self.assertTrue(media_preview._has_active_trim(StubVideo(fail_trim=True)))

@@ -402,7 +402,6 @@ def _write_image_file(tensor: Any, side: str) -> dict[str, Any] | None:
     directory = _temp_directory()
     if directory is None:
         return None
-    _prune_stale_compare_files(directory)
     try:
         frame = tensor.detach().cpu().float().numpy()
         frame = np.nan_to_num(frame, nan=0.0, posinf=1.0, neginf=0.0)
@@ -434,6 +433,10 @@ def save_image_preview(value: Any, side: str) -> dict[str, Any]:
     """
     if not _is_image_tensor(value):
         return unknown_preview()
+    directory = _temp_directory()
+    if directory is not None:
+        # Prune once per call instead of once per batch frame (up to 10x).
+        _prune_stale_compare_files(directory)
     batch = value if len(tuple(value.shape)) == 4 else value.unsqueeze(0)
     previews: list[dict[str, Any]] = []
     for item in batch[:MAX_BATCH_PREVIEWS]:
@@ -562,7 +565,8 @@ def _export_video(value: Any, save_to: Any, target: Path) -> None:
 def save_video_preview(value: Any, side: str) -> dict[str, Any]:
     metadata = video_metadata(value)
     source = resolve_source_path(value) or _stream_source(value)
-    if source is not None and not _has_active_trim(value):
+    trimmed = _has_active_trim(value)
+    if source is not None and not trimmed:
         reference = reference_for_path(source)
         if reference is not None:
             return {"kind": "video", **reference, **metadata}
@@ -570,13 +574,19 @@ def save_video_preview(value: Any, side: str) -> dict[str, Any]:
     if directory is None:
         return unknown_preview()
     _prune_stale_compare_files(directory)
-    if source is not None:
+    if source is not None and not trimmed:
+        suffix = source.suffix.lower()
+        if suffix not in VIDEO_EXTENSIONS:
+            suffix = ".mp4"
         try:
-            filename = _compare_filename(side, _digest_source(source), ".mp4")
+            filename = _compare_filename(side, _digest_source(source), suffix)
             _publish_copy(directory, filename, source)
         except OSError:
             return unknown_preview()
     else:
+        # A trimmed video cannot be served by copying the original file: that
+        # would play frames outside the active trim window. Ask the host to
+        # render the trimmed clip; if it cannot, degrade instead of lying.
         save_to = getattr(value, "save_to", None)
         if not callable(save_to):
             return unknown_preview()
