@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import shutil
 import sys
 import tempfile
 import types
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from wosai_core import device_info
@@ -66,6 +68,68 @@ class DeviceInfoPathCollectionTests(unittest.TestCase):
         self.assertEqual(paths["models_checkpoints"]["status"], "ok")
         self.assertNotIn("models_unet", paths)
         self.assertNotIn("models_text_encoders", paths)
+
+
+class DeviceInfoRobustnessTests(unittest.TestCase):
+    def test_nvidia_smi_skips_malformed_rows_and_fields(self):
+        output = (
+            "1024, 8192, 55, 120.5, 550.54\n"
+            "N/A, [Not Supported], [N/A], , 535.1\n"
+            "broken,row\n"
+        )
+        with patch.object(device_info, "_run", return_value=output):
+            rows = device_info._nvidia_smi()
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["memory_used_mib"], 1024.0)
+        self.assertEqual(rows[0]["power_w"], 120.5)
+        self.assertEqual(rows[0]["driver"], "550.54")
+        self.assertIsNone(rows[1]["memory_total_mib"])
+        self.assertIsNone(rows[1]["temperature_c"])
+        self.assertIsNone(rows[1]["power_w"])
+        self.assertEqual(rows[1]["driver"], "535.1")
+
+    def test_health_ignores_non_numeric_disk_percent(self):
+        data = {
+            "dynamic": {
+                "disks": [
+                    {"percent": {"status": "error", "value": None}},
+                    {"percent": {"status": "ok", "value": 50}},
+                ],
+                "gpus": [],
+            },
+            "static": {"dependencies": {}},
+        }
+        self.assertEqual(device_info._health(data), {"score": 100, "issues": []})
+        data["dynamic"]["disks"].append({"percent": {"status": "ok", "value": 95}})
+        health = device_info._health(data)
+        self.assertEqual(health["score"], 80)
+        self.assertIn("disk_low", health["issues"])
+
+    def test_disks_skip_zero_capacity_and_collection_errors(self):
+        # Relative paths have empty anchors on every platform, so each entry is distinct.
+        paths = {
+            "a": {"status": "ok", "value": [{"path": "wosai_disk_a"}]},
+            "b": {"status": "ok", "value": [{"path": "wosai_disk_b"}]},
+            "c": {"status": "ok", "value": [{"path": "wosai_disk_c"}]},
+        }
+        usages = [
+            SimpleNamespace(used=0, total=0, free=0),
+            OSError("device not ready"),
+            SimpleNamespace(used=50, total=100, free=50),
+        ]
+
+        def fake_disk_usage(_path):
+            value = usages.pop(0)
+            if isinstance(value, Exception):
+                raise value
+            return value
+
+        with patch.object(device_info, "_cached", return_value=paths), patch.object(
+            shutil, "disk_usage", side_effect=fake_disk_usage
+        ):
+            disks = device_info._disks()
+        self.assertEqual(len(disks), 1)
+        self.assertEqual(disks[0]["percent"]["value"], 50.0)
 
 
 class DeviceInfoDirectoryLauncherTests(unittest.TestCase):

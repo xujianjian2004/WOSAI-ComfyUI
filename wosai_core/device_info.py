@@ -223,14 +223,21 @@ def _collect_gpu(force: bool = False) -> list[dict[str, Any]]:
             for index in range(torch.cuda.device_count()):
                 properties = torch.cuda.get_device_properties(index)
                 smi = smi_rows[index] if index < len(smi_rows) else {}
+                total_mib = smi.get("memory_total_mib")
+                used_mib = smi.get("memory_used_mib")
+                total_bytes = (
+                    total_mib * 1024 * 1024
+                    if total_mib is not None
+                    else properties.total_memory
+                )
                 result.append({
                     "id": index,
                     "name": _ok(torch.cuda.get_device_name(index)),
-                    "total": _ok(_format_bytes(smi.get("memory_total_mib", 0) * 1024 * 1024) if smi else _format_bytes(properties.total_memory)),
+                    "total": _ok(_format_bytes(total_bytes)),
                     "pytorch_allocated": _ok(_format_bytes(torch.cuda.memory_allocated(index))),
                     "pytorch_reserved": _ok(_format_bytes(torch.cuda.memory_reserved(index))),
-                    "smi_used": _ok(_format_bytes(smi.get("memory_used_mib", 0) * 1024 * 1024) if smi else None),
-                    "smi_free": _ok(_format_bytes((smi.get("memory_total_mib", 0) - smi.get("memory_used_mib", 0)) * 1024 * 1024) if smi else None),
+                    "smi_used": _ok(_format_bytes(used_mib * 1024 * 1024) if used_mib is not None else None),
+                    "smi_free": _ok(_format_bytes(max(0, total_mib - used_mib) * 1024 * 1024) if total_mib is not None and used_mib is not None else None),
                     "temperature": _ok(f"{smi['temperature_c']} °C" if smi.get("temperature_c") is not None else None),
                     "power": _ok(f"{smi['power_w']} W" if smi.get("power_w") is not None else None),
                     "driver": _ok(smi.get("driver") or "Unknown"),
@@ -240,6 +247,16 @@ def _collect_gpu(force: bool = False) -> list[dict[str, Any]]:
         except Exception as error:
             return [{"id": 0, "name": _error(error, "GPU details are unavailable."), "status": "error"}]
     return _cached("gpu", factory, force)
+
+
+def _smi_number(value: Any) -> float | None:
+    text = str(value or "").strip()
+    if not text or text.startswith("[") or text.lower() in {"n/a", "not available"}:
+        return None
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return None
 
 
 def _nvidia_smi() -> list[dict[str, Any]]:
@@ -256,10 +273,10 @@ def _nvidia_smi() -> list[dict[str, Any]]:
         if len(parts) != 5:
             continue
         records.append({
-            "memory_used_mib": float(parts[0]) if parts[0] != "[N/A]" else 0,
-            "memory_total_mib": float(parts[1]) if parts[1] != "[N/A]" else 0,
-            "temperature_c": float(parts[2]) if parts[2] != "[N/A]" else None,
-            "power_w": float(parts[3]) if parts[3] != "[N/A]" else None,
+            "memory_used_mib": _smi_number(parts[0]),
+            "memory_total_mib": _smi_number(parts[1]),
+            "temperature_c": _smi_number(parts[2]),
+            "power_w": _smi_number(parts[3]),
             "driver": parts[4],
         })
     return records
@@ -352,8 +369,10 @@ def _disks() -> list[dict[str, Any]]:
                     continue
                 seen.add(drive)
                 usage = shutil.disk_usage(path)
+                if usage.total <= 0:
+                    continue
                 disks.append({"path": drive, "used": _ok(_format_bytes(usage.used)), "total": _ok(_format_bytes(usage.total)), "free": _ok(_format_bytes(usage.free)), "percent": _ok(round(usage.used / usage.total * 100, 1))})
-            except OSError:
+            except (OSError, ValueError, ZeroDivisionError):
                 continue
     return disks
 
@@ -362,7 +381,9 @@ def _health(data: dict[str, Any]) -> dict[str, Any]:
     score = 100
     issues: list[str] = []
     for disk in data["dynamic"]["disks"]:
-        if disk["percent"]["value"] >= 90:
+        percent = disk.get("percent", {})
+        value = percent.get("value") if isinstance(percent, dict) else None
+        if isinstance(value, (int, float)) and value >= 90:
             score -= 20
             issues.append("disk_low")
     gpus = data["dynamic"]["gpus"]
