@@ -100,8 +100,11 @@ class BatchImageNodeContractTests(unittest.TestCase):
         self.assertIn("images_json", inputs["required"])
         self.assertEqual(node.RETURN_NAMES, ("images", "masks", "image", "mask", "filenames"))
         self.assertEqual(node.VALIDATE_INPUTS("[]"), True)
+        self.assertEqual(node.VALIDATE_INPUTS(""), True)
         self.assertIsInstance(node.VALIDATE_INPUTS("not-json"), str)
         self.assertIsInstance(node.VALIDATE_INPUTS("[]", align_mode="bad"), str)
+        self.assertIs(node.VALIDATE_INPUTS([{"filename": "a.png"}]), True)
+        self.assertIsInstance(node.VALIDATE_INPUTS({"filename": "a.png"}), str)
 
     def test_is_changed_tracks_file_stat(self):
         with tempfile.TemporaryDirectory() as tmp:

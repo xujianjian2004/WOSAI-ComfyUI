@@ -9,8 +9,10 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from nodes.video_upload import WOSAI_VideoInfo, WOSAI_VideoUpload
+from wosai_core import video_upload as video_upload_module
 from wosai_core.video_upload import (
     list_input_videos,
     probe_video,
@@ -90,6 +92,12 @@ class VideoNodeTests(unittest.TestCase):
             ("wosai_videos/clip.mp4", "clip.mp4", str(path)),
         )
         self.assertTrue(WOSAI_VideoUpload.IS_CHANGED("wosai_videos/clip.mp4"))
+        first_key = WOSAI_VideoUpload.IS_CHANGED("wosai_videos/clip.mp4")
+        self.assertEqual(WOSAI_VideoInfo.IS_CHANGED("wosai_videos/clip.mp4"), first_key)
+        mtime = path.stat().st_mtime_ns
+        os.utime(path, ns=(mtime, mtime + 1_000_000_000))
+        self.assertNotEqual(first_key, WOSAI_VideoUpload.IS_CHANGED("wosai_videos/clip.mp4"))
+        self.assertEqual(WOSAI_VideoUpload.IS_CHANGED("missing.mp4"), "")
         with self.assertRaises(ValueError):
             node.load_video("missing.mp4")
 
@@ -156,6 +164,47 @@ class VideoUploadRouteTests(unittest.IsolatedAsyncioTestCase):
 
         bad = await self.client.post("/wosai/video_upload", data=self._form("bad.png", b"abc"))
         self.assertEqual(bad.status, 400)
+
+    async def test_rejects_oversized_video_and_cleans_partial_file(self):
+        with mock.patch.object(video_upload_module, "MAX_VIDEO_BYTES", 8):
+            resp = await self.client.post(
+                "/wosai/video_upload", data=self._form("big.mp4", b"0123456789"),
+            )
+        self.assertEqual(resp.status, 413)
+        upload_dir = Path(self.tmp.name) / "wosai_videos"
+        leftovers = list(upload_dir.glob("*")) if upload_dir.exists() else []
+        self.assertEqual(leftovers, [])
+
+    async def test_rejects_empty_missing_and_non_multipart_payloads(self):
+        empty = await self.client.post("/wosai/video_upload", data=self._form("empty.mp4", b""))
+        self.assertEqual(empty.status, 400)
+        self.assertEqual((await empty.json())["error"], "Empty video file")
+
+        boundary = "----wosaiTestBoundary"
+        text_only = (
+            f"--{boundary}\r\n"
+            'Content-Disposition: form-data; name="video"\r\n'
+            "\r\n"
+            "plain-text\r\n"
+            f"--{boundary}--\r\n"
+        ).encode()
+        missing = await self.client.post(
+            "/wosai/video_upload", data=text_only,
+            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        )
+        self.assertEqual(missing.status, 400)
+        self.assertEqual((await missing.json())["error"], "Missing video field")
+
+        other = FormData()
+        other.add_field("other", io.BytesIO(b"abc"), filename="clip.mp4")
+        wrong_field = await self.client.post("/wosai/video_upload", data=other)
+        self.assertEqual(wrong_field.status, 400)
+
+        raw = await self.client.post(
+            "/wosai/video_upload", data=b"not-multipart",
+            headers={"Content-Type": "application/octet-stream"},
+        )
+        self.assertEqual(raw.status, 400)
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 
 from wosai_core.batch_image import (
@@ -72,15 +73,18 @@ class WOSAI_BatchImageLoad:
                         batch_end=-1, align_mode="largest", pad_color="#000000"):
         if align_mode not in {"first", "largest", "smallest"}:
             return "align_mode must be first, largest, or smallest"
-        raw = images_json if not isinstance(images_json, str) else images_json.strip()
-        if raw and raw != "[]":
+        if isinstance(images_json, str):
+            raw = images_json.strip()
+            if not raw:
+                return True
             try:
-                import json
                 parsed = json.loads(raw)
             except ValueError as error:
                 return f"images_json is invalid JSON: {error}"
-            if not isinstance(parsed, list):
-                return "images_json must be an array"
+        else:
+            parsed = images_json
+        if not isinstance(parsed, list):
+            return "images_json must be an array"
         return True
 
     @staticmethod

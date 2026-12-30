@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import os
 
 from wosai_core.config import CATEGORY_PREFIX
@@ -24,12 +23,16 @@ def _video_choices() -> list[str]:
     return list_input_videos(_input_dir()) or [""]
 
 
-def _file_digest(path: str) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+def _change_key(video: str) -> str:
+    """Fingerprint the resolved video by file stat; hashing 500 MB videos per queue is too slow."""
+    path = safe_video_path(_input_dir(), video)
+    if path is None or not os.path.isfile(path):
+        return ""
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return f"missing:{video}"
+    return f"{stat.st_mtime_ns}:{stat.st_size}"
 
 
 class WOSAI_VideoUpload:
@@ -50,13 +53,7 @@ class WOSAI_VideoUpload:
 
     @classmethod
     def IS_CHANGED(cls, video=""):
-        path = safe_video_path(_input_dir(), video)
-        if path is None or not os.path.isfile(path):
-            return ""
-        try:
-            return _file_digest(path)
-        except OSError:
-            return f"missing:{video}"
+        return _change_key(video)
 
     @classmethod
     def VALIDATE_INPUTS(cls, video=""):
@@ -92,13 +89,7 @@ class WOSAI_VideoInfo:
 
     @classmethod
     def IS_CHANGED(cls, video=""):
-        path = safe_video_path(_input_dir(), video)
-        if path is None or not os.path.isfile(path):
-            return ""
-        try:
-            return _file_digest(path)
-        except OSError:
-            return f"missing:{video}"
+        return _change_key(video)
 
     @classmethod
     def VALIDATE_INPUTS(cls, video=""):

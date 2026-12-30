@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import uuid
 from typing import Any
 
 from .http_security import is_same_origin_request
@@ -12,6 +13,8 @@ VIDEO_EXTENSIONS = frozenset({".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v"})
 MAX_VIDEO_BYTES = 512 * 1024 * 1024
 MAX_VIDEOS = 512
 UPLOAD_SUBFOLDER = "wosai_videos"
+_UPLOAD_CHUNK = 1024 * 1024
+_MULTIPART_OVERHEAD = 1024 * 1024
 _SAFE_CHARS = re.compile(r"[^A-Za-z0-9._\- ]")
 
 
@@ -145,46 +148,74 @@ def setup_routes() -> None:
     async def wosai_video_upload(request: web.Request) -> web.Response:
         if not is_same_origin_request(request):
             return web.json_response({"error": "Cross-origin upload rejected"}, status=403)
+        content_length = request.content_length
+        if content_length is not None and content_length > MAX_VIDEO_BYTES + _MULTIPART_OVERHEAD:
+            return web.json_response({"error": "Video exceeds size limit"}, status=413)
         try:
-            post = await request.post()
+            reader = await request.multipart()
         except Exception:
             return web.json_response({"error": "Invalid multipart payload"}, status=400)
-        upload = post.get("video")
-        file_obj = getattr(upload, "file", None)
-        if file_obj is None:
-            return web.json_response({"error": "Missing video field"}, status=400)
-        name = sanitize_video_name(getattr(upload, "filename", ""))
-        if name is None:
-            return web.json_response({"error": "Unsupported video extension"}, status=400)
-        content = file_obj.read(MAX_VIDEO_BYTES + 1)
-        if not content:
-            return web.json_response({"error": "Empty video file"}, status=400)
-        if len(content) > MAX_VIDEO_BYTES:
-            return web.json_response({"error": "Video exceeds size limit"}, status=413)
 
         target_dir = os.path.abspath(
             os.path.join(folder_paths.get_input_directory(), UPLOAD_SUBFOLDER)
         )
-        os.makedirs(target_dir, exist_ok=True)
-        final_path = unique_video_path(target_dir, name)
-        tmp_path = f"{final_path}.tmp"
+        saved_path: str | None = None
+        tmp_path: str | None = None
+        size = 0
         try:
-            with open(tmp_path, "wb") as handle:
-                handle.write(content)
-            os.replace(tmp_path, final_path)
-        except OSError as error:
-            try:
-                os.remove(tmp_path)
-            except OSError:
-                pass
-            return web.json_response({"error": f"Failed to store video: {error}"}, status=500)
+            while True:
+                part = await reader.next()
+                if part is None:
+                    break
+                if part.name != "video":
+                    continue
+                if not part.filename:
+                    return web.json_response({"error": "Missing video field"}, status=400)
+                name = sanitize_video_name(part.filename)
+                if name is None:
+                    return web.json_response({"error": "Unsupported video extension"}, status=400)
+                os.makedirs(target_dir, exist_ok=True)
+                final_path = unique_video_path(target_dir, name)
+                tmp_path = f"{final_path}.{uuid.uuid4().hex[:8]}.tmp"
+                try:
+                    with open(tmp_path, "wb") as handle:
+                        while True:
+                            chunk = await part.read_chunk(_UPLOAD_CHUNK)
+                            if not chunk:
+                                break
+                            size += len(chunk)
+                            if size > MAX_VIDEO_BYTES:
+                                return web.json_response(
+                                    {"error": "Video exceeds size limit"}, status=413
+                                )
+                            handle.write(chunk)
+                    if size == 0:
+                        return web.json_response({"error": "Empty video file"}, status=400)
+                    os.replace(tmp_path, final_path)
+                except OSError as error:
+                    return web.json_response(
+                        {"error": f"Failed to store video: {error}"}, status=500
+                    )
+                tmp_path = None
+                saved_path = final_path
+                break
+        except Exception:
+            return web.json_response({"error": "Invalid multipart payload"}, status=400)
+        finally:
+            if tmp_path is not None:
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
 
+        if saved_path is None:
+            return web.json_response({"error": "Missing video field"}, status=400)
         return web.json_response(
             {
-                "name": os.path.basename(final_path),
+                "name": os.path.basename(saved_path),
                 "subfolder": UPLOAD_SUBFOLDER,
                 "type": "input",
-                "path": f"{UPLOAD_SUBFOLDER}/{os.path.basename(final_path)}",
-                "size": len(content),
+                "path": f"{UPLOAD_SUBFOLDER}/{os.path.basename(saved_path)}",
+                "size": size,
             }
         )
