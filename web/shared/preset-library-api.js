@@ -3,8 +3,24 @@ const LIBRARY_ENDPOINT = "/api/wosai/preset_library";
 export const NODE_CATEGORY_LIMIT = 6;
 export const NODE_PRESET_LIMIT = 9;
 
+let apiModulePromise = null;
+
+async function requestLibrary(options = {}) {
+  try {
+    if (!apiModulePromise) apiModulePromise = import("../../../../scripts/api.js");
+    const { api } = await apiModulePromise;
+    if (api && typeof api.fetchApi === "function") {
+      return await api.fetchApi(LIBRARY_ENDPOINT, options);
+    }
+  } catch {
+    // Unit tests (and non-ComfyUI hosts) have no scripts/api.js shim.
+    apiModulePromise = null;
+  }
+  return fetch(LIBRARY_ENDPOINT, options);
+}
+
 export async function loadPresetLibrary() {
-  const response = await fetch(LIBRARY_ENDPOINT, { cache: "no-store" });
+  const response = await requestLibrary({ cache: "no-store" });
   if (!response.ok) throw new Error(`Preset library request failed: ${response.status}`);
   const library = await response.json();
   if (!library || !Array.isArray(library.categories)) throw new Error("Invalid preset library");
@@ -12,7 +28,7 @@ export async function loadPresetLibrary() {
 }
 
 export async function savePresetLibrary(library) {
-  const response = await fetch(LIBRARY_ENDPOINT, {
+  const response = await requestLibrary({
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(library),

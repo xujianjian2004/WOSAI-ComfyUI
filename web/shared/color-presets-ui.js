@@ -76,15 +76,23 @@ export function renderCustomPresets(S, { saveAndSync, refresh, rebuildPins, upda
         chip.onmouseenter = () => showTip(chip, tipText);
         chip.onmouseleave = hideTip;
         chip.onclick = () => {
-            // 始终按三色渐变应用
-            S.stops = (p.stops || []).map(s => ({ p: s.p, ...hex2hsv(s.hex) }));
-            if (S.stops.length >= 3) { /* ok */ }
-            else if (S.stops.length === 2) {
-                const mid = deriveMidStop(S.stops[0], S.stops[1]);
-                S.stops = [S.stops[0], { p: 0.5, ...mid }, S.stops[1]];
+            // 始终按三色渐变应用；本地旧数据可能缺少 stops/hex，跳过坏条目而不是抛错。
+            const stops = (p.stops || [])
+                .filter(s => s && typeof s.hex === 'string')
+                .map(s => ({
+                    p: Number.isFinite(Number(s.p)) ? Number(s.p) : 0,
+                    ...hex2hsv(s.hex),
+                }))
+                .filter(s => Number.isFinite(s.h) && Number.isFinite(s.s) && Number.isFinite(s.v));
+            if (!stops.length) return;
+            if (stops.length >= 3) {
+                S.stops = stops.slice(0, 3);
+            } else if (stops.length === 2) {
+                const mid = deriveMidStop(stops[0], stops[1]);
+                S.stops = [stops[0], { p: 0.5, ...mid }, stops[1]];
             } else {
-                const c = S.stops[0];
-                S.stops = [c, { p: 0.5, h: c.h, s: Math.max(c.s - 10, 0), v: Math.min(c.v + 10, 100) }, c];
+                const c = stops[0];
+                S.stops = [{ ...c, p: 0 }, { p: 0.5, h: c.h, s: Math.max(c.s - 10, 0), v: Math.min(c.v + 10, 100) }, { ...c, p: 1 }];
             }
             S.aStop = 0; S.h = S.stops[0].h; S.s = S.stops[0].s; S.v = S.stops[0].v;
             S.dir = p.dir || '↓';

@@ -43,12 +43,17 @@ function loadLocal() {
     // 旧版迁移：将旧 store.custom 中的条目按类型分配到新列表（仅首次）
     if (store.customSolid.length === 0 && store.customGrad2.length === 0 && store.customGrad3.length === 0) {
         try {
-            const legacy = JSON.parse(localStorage.getItem(LS_CUSTOM)) || [];
-            for (const p of legacy) {
-                if (p.type === 'solid')      { if (store.customSolid.length < 16) store.customSolid.push(p); }
-                else if (p.type === 'grad3') { if (store.customGrad3.length < 16) store.customGrad3.push(p); }
-                else if (p.type === 'grad2') { if (store.customGrad2.length < 16) store.customGrad2.push(p); }
-                // 旧格式 {hex} 忽略
+            const legacyRaw = localStorage.getItem(LS_CUSTOM);
+            if (legacyRaw !== null) {
+                const legacy = JSON.parse(legacyRaw) || [];
+                for (const p of legacy) {
+                    if (p.type === 'solid')      { if (store.customSolid.length < 16) store.customSolid.push(p); }
+                    else if (p.type === 'grad3') { if (store.customGrad3.length < 16) store.customGrad3.push(p); }
+                    else if (p.type === 'grad2') { if (store.customGrad2.length < 16) store.customGrad2.push(p); }
+                    // 旧格式 {hex} 忽略
+                }
+                // 迁移完成后移除旧键：否则用户删光自定义预设再刷新会被旧数据重新填充。
+                localStorage.removeItem(LS_CUSTOM);
             }
         } catch (e) { /* 迁移失败静默忽略 */ }
     }
