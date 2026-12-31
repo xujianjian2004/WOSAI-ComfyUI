@@ -128,6 +128,8 @@ def _sanitize_gradient_list(items, kind, cap):
         if len(stops) < 2:
             continue
         direction = item.get("dir")
+        if not isinstance(direction, str):
+            direction = None
         if direction not in _DIR_SYMBOLS:
             direction = _DEFAULT_DIR
         out.append({"type": kind, "dir": direction, "stops": stops})
@@ -208,7 +210,7 @@ async def post_color_presets(request) -> web.Response:
         if len(raw) > _MAX_BODY or not request.content.at_eof():
             return web.json_response({"error": "payload too large"}, status=413)
         body = json.loads(raw.decode("utf-8"))
-    except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+    except (json.JSONDecodeError, UnicodeDecodeError, ValueError, RecursionError):
         return web.json_response({"error": "invalid json"}, status=400)
     if not isinstance(body, dict):
         return web.json_response({"error": "invalid payload"}, status=400)

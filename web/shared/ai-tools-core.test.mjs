@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-    clampInteger,
     formatImageList,
     formatPromptList,
     parseImageList,
@@ -35,10 +34,4 @@ test("patchPromptNodeInputs clones and patches the target node only", () => {
     assert.equal(patched.output["7"].inputs.mode, "single");
     assert.equal(base.output["7"].inputs.index, 0);
     assert.equal(patchPromptNodeInputs(base, 99, { index: 0 }), null);
-});
-
-test("clampInteger floors and clamps values", () => {
-    assert.equal(clampInteger(3.9, 0, 10), 3);
-    assert.equal(clampInteger("bad", 2, 5), 2);
-    assert.equal(clampInteger(99, 0, 5), 5);
 });

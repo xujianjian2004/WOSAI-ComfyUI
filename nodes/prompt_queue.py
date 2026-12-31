@@ -14,7 +14,7 @@ from wosai_core.text_tools import (
 
 class WOSAI_PromptQueue:
     CATEGORY = CATEGORY_PREFIX + "提示词"
-    DESCRIPTION = "Pick one prompt by index from the queue UI or a connected text list"
+    DESCRIPTION = "Pick one prompt by index from the queue or upstream text list"
     RETURN_TYPES = ("STRING", "INT", "INT")
     RETURN_NAMES = ("prompt", "index", "total")
     INPUT_IS_LIST = True
@@ -45,9 +45,19 @@ class WOSAI_PromptQueue:
             prompts,
         )
 
+    @staticmethod
+    def _coerce_index(value) -> int | None:
+        try:
+            return int(unwrap_list_input(value, 0))
+        except (TypeError, ValueError, OverflowError):
+            return None
+
     @classmethod
     def VALIDATE_INPUTS(cls, prompts_json="[]", index=0, prompts=None):
-        if int(unwrap_list_input(index, 0)) < 0:
+        parsed_index = cls._coerce_index(index)
+        if parsed_index is None:
+            return "index must be an integer"
+        if parsed_index < 0:
             return "index must be >= 0"
         if prompts is not None:
             # Dynamic upstreams emit empty placeholders during validation;
@@ -63,7 +73,9 @@ class WOSAI_PromptQueue:
         return True
 
     def get_prompt(self, prompts_json="[]", index=0, prompts=None):
-        index = int(unwrap_list_input(index, 0))
+        index = self._coerce_index(index)
+        if index is None:
+            index = 0
         items: list[str] = []
         if prompts is not None:
             items = normalize_text_items(prompts)

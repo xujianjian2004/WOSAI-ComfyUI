@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { mergeImportedLibraryPresets, selectedLibraryIds } from "./preset-library-api.js";
+
+test("library requests do not fall back to bare fetch", () => {
+    const source = readFileSync(new URL("./preset-library-api.js", import.meta.url), "utf8");
+    assert.doesNotMatch(source, /return fetch\(/);
+    assert.match(source, /api\.fetchApi\(LIBRARY_ENDPOINT/);
+});
 
 test("selectedLibraryIds prefers saved ids and falls back to old name pairs", () => {
     const library = {

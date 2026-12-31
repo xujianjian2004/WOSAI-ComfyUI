@@ -97,5 +97,38 @@ class NodeContractTests(unittest.TestCase):
                     self.assertTrue(category.strip())
 
 
+class RegistryDiscoveryTests(unittest.TestCase):
+    def test_failed_module_is_removed_from_sys_modules(self):
+        import sys
+        import tempfile
+
+        from wosai_core.registry import Registry
+
+        with tempfile.TemporaryDirectory() as tmp:
+            nodes_dir = Path(tmp) / "nodes"
+            nodes_dir.mkdir()
+            (nodes_dir / "bad_probe.py").write_text(
+                "raise RuntimeError('boom')\n", encoding="utf-8"
+            )
+            (nodes_dir / "good_probe.py").write_text(
+                "NODE_CLASS_MAPPINGS = {'WOSAI_Probe': object}\n"
+                "NODE_DISPLAY_NAME_MAPPINGS = {'WOSAI_Probe': 'Probe'}\n",
+                encoding="utf-8",
+            )
+            saved_classes = dict(Registry.NODE_CLASS_MAPPINGS)
+            saved_names = dict(Registry.NODE_DISPLAY_NAME_MAPPINGS)
+            try:
+                Registry.discover_nodes(nodes_dir)
+                self.assertNotIn("nodes.bad_probe", sys.modules)
+                self.assertIn("WOSAI_Probe", Registry.NODE_CLASS_MAPPINGS)
+            finally:
+                sys.modules.pop("nodes.bad_probe", None)
+                sys.modules.pop("nodes.good_probe", None)
+                Registry.NODE_CLASS_MAPPINGS.clear()
+                Registry.NODE_CLASS_MAPPINGS.update(saved_classes)
+                Registry.NODE_DISPLAY_NAME_MAPPINGS.clear()
+                Registry.NODE_DISPLAY_NAME_MAPPINGS.update(saved_names)
+
+
 if __name__ == "__main__":
     unittest.main()

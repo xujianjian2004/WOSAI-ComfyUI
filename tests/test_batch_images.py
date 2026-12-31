@@ -109,6 +109,50 @@ class FolderScanTest(unittest.TestCase):
             os.path.realpath(os.path.join(self.root, "album")),
         )
 
+    def test_resolve_local_folder_accepts_any_absolute_dir(self):
+        with tempfile.TemporaryDirectory() as other:
+            album = os.path.join(other, "album")
+            os.makedirs(album)
+            resolved = batch_images.resolve_local_folder(album)
+            self.assertIsNotNone(resolved)
+            self.assertEqual(
+                os.path.normcase(resolved), os.path.normcase(os.path.realpath(album))
+            )
+            # 正斜杠写法同样可用（前端常用 D:/图片 形式）
+            self.assertIsNotNone(batch_images.resolve_local_folder(album.replace("\\", "/")))
+            self.assertIsNone(batch_images.resolve_local_folder("relative/album"))
+            self.assertIsNone(batch_images.resolve_local_folder("C:relative"))
+            self.assertIsNone(batch_images.resolve_local_folder(os.path.join(other, "..")))
+            self.assertIsNone(batch_images.resolve_local_folder(os.path.join(other, "missing")))
+            self.assertIsNone(batch_images.resolve_local_folder(album + "\x00bad"))
+            self.assertIsNone(batch_images.resolve_local_folder("/" + "a" * 1025))
+        drives = batch_images.list_local_drives()
+        self.assertIsInstance(drives, list)
+        if os.name == "nt":
+            self.assertTrue(any(d.endswith(":/") for d in drives))
+
+    def test_resolve_desktop_folder_only_direct_child(self):
+        with tempfile.TemporaryDirectory() as desktop:
+            folder = os.path.join(desktop, "相册")
+            os.makedirs(os.path.join(folder, "sub"))
+            resolved = batch_images.resolve_desktop_folder("相册", [desktop])
+            self.assertIsNotNone(resolved)
+            self.assertEqual(
+                os.path.normcase(resolved), os.path.normcase(os.path.realpath(folder))
+            )
+            self.assertIsNone(batch_images.resolve_desktop_folder("sub", [desktop]))
+            self.assertIsNone(batch_images.resolve_desktop_folder("missing", [desktop]))
+            for bad in ("", ".", "..", "a/b", "a\\b", "C:album", "x\x00y", "a" * 256):
+                self.assertIsNone(batch_images.resolve_desktop_folder(bad, [desktop]))
+            # 符号链接目录不允许作为桌面文件夹解析结果
+            link = os.path.join(desktop, "linked")
+            try:
+                os.symlink(folder, link)
+            except (OSError, NotImplementedError):
+                pass
+            else:
+                self.assertIsNone(batch_images.resolve_desktop_folder("linked", [desktop]))
+
     def test_symlink_is_skipped(self):
         outside = os.path.join(self.root, "outside", "secret.png")
         link = os.path.join(self.root, "album", "link.png")
@@ -241,7 +285,7 @@ class BatchLoadFolderNodeTest(unittest.TestCase):
             fake = FakeFolderPaths(tmp)
             with mock.patch.dict(sys.modules, {"folder_paths": fake}):
                 node = batch_load_images.WOSAI_BatchLoadImages()
-                images, names, masks, metadata = node.load_images(
+                images, names, masks, metadata, _width, _height = node.load_images(
                     folder_path="album",
                     keep_rgba=True,
                     show_extension=False,
@@ -274,7 +318,7 @@ class BatchLoadFolderNodeTest(unittest.TestCase):
                     ["a", "sub_b"],
                 )
 
-                rgb, default_names, rgb_mask, rgb_meta = node.load_images(
+                rgb, default_names, rgb_mask, rgb_meta, _rgb_w, _rgb_h = node.load_images(
                     folder_path="album", index=1, mode="single"
                 )
                 self.assertEqual(tuple(rgb.shape), (1, 3, 4, 3))
@@ -282,12 +326,48 @@ class BatchLoadFolderNodeTest(unittest.TestCase):
                 self.assertEqual(json.loads(rgb_meta)["items"][0]["extension"], "jpg")
                 self.assertEqual(tuple(rgb_mask.shape), (1, 3, 4))
 
-                limited, limited_names, _, limited_meta = node.load_images(
+                limited, limited_names, _, limited_meta, _lim_w, _lim_h = node.load_images(
                     folder_path="album", max_images=1
                 )
                 self.assertEqual(tuple(limited.shape), (1, 3, 4, 3))
                 self.assertEqual(limited_names, "a.png")
                 self.assertEqual(json.loads(limited_meta)["total"], 2)
+
+    @unittest.skipIf(Image is None, "Pillow is required for image loading tests")
+    @unittest.skipIf(not TORCH_AVAILABLE, "torch runtime is required for image tensor tests")
+    def test_local_source_reads_any_drive_absolute_folder(self):
+        with tempfile.TemporaryDirectory() as input_root, tempfile.TemporaryDirectory() as other:
+            album = os.path.join(other, "album")
+            os.makedirs(os.path.join(album, "sub"))
+            Image.new("RGB", (4, 3), (10, 20, 30)).save(os.path.join(album, "b.png"))
+            Image.new("RGB", (4, 3), (40, 50, 60)).save(os.path.join(album, "sub", "a.png"))
+            fake = FakeFolderPaths(input_root)
+            with mock.patch.dict(sys.modules, {"folder_paths": fake}):
+                node = batch_load_images.WOSAI_BatchLoadImages()
+                self.assertTrue(node.VALIDATE_INPUTS("", folder_path=album, source="local"))
+                self.assertIn(
+                    "Invalid folder path",
+                    node.VALIDATE_INPUTS("", folder_path="album", source="local"),
+                )
+                images, names, _masks, metadata, width, height = node.load_images(
+                    "", folder_path=album, source="local", mode="batch"
+                )
+                self.assertEqual(tuple(images.shape), (2, 3, 4, 3))
+                self.assertEqual(names, "b.png\na.png")
+                self.assertEqual((width, height), (4, 3))
+                info = json.loads(metadata)
+                self.assertEqual(
+                    [item["relative_path"] for item in info["items"]],
+                    ["b.png", "sub/a.png"],
+                )
+                picked = node.load_images(
+                    "",
+                    folder_path=album,
+                    source="local",
+                    pictures='["sub/a.png"]',
+                )
+                self.assertEqual(picked[1], "a.png")
+                self.assertEqual(tuple(picked[0].shape), (1, 3, 4, 3))
 
     def test_picked_validation_and_output_source(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -479,7 +559,7 @@ class BatchLoadFolderNodeTest(unittest.TestCase):
             fake = FakeFolderPaths(tmp, output_root)
             with mock.patch.dict(sys.modules, {"folder_paths": fake}):
                 node = batch_load_images.WOSAI_BatchLoadImages()
-                images, names, _masks, metadata = node.load_images(
+                images, names, _masks, metadata, _w, _h = node.load_images(
                     folder_path="posted",
                     source="output",
                     pictures='["posted/nested/a.png"]',
@@ -490,6 +570,112 @@ class BatchLoadFolderNodeTest(unittest.TestCase):
                 self.assertEqual(info["items"][0]["relative_path"], "nested/a.png")
                 self.assertEqual(info["items"][0]["output_name"], "nested_a")
                 self.assertEqual((info["index"], info["total"]), (0, 1))
+
+    @unittest.skipIf(Image is None, "Pillow is required for image loading tests")
+    @unittest.skipIf(not TORCH_AVAILABLE, "torch runtime is required for image tensor tests")
+    def test_batch_loading_streams_into_preallocated_tensors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "album"), exist_ok=True)
+            Image.new("RGB", (3, 2), (255, 0, 0)).save(
+                os.path.join(tmp, "album", "a.png")
+            )
+            Image.new("RGB", (3, 2), (0, 255, 0)).save(
+                os.path.join(tmp, "album", "b.png")
+            )
+            fake = FakeFolderPaths(tmp)
+            with mock.patch.dict(sys.modules, {"folder_paths": fake}):
+                node = batch_load_images.WOSAI_BatchLoadImages()
+                with mock.patch(
+                    "torch.cat",
+                    side_effect=AssertionError("batch loader must not copy the full output"),
+                ):
+                    images, names, masks, _metadata, _w, _h = node.load_images(
+                        folder_path="album"
+                    )
+            self.assertEqual(tuple(images.shape), (2, 2, 3, 3))
+            self.assertEqual(names, "a.png\nb.png")
+            self.assertEqual(tuple(masks.shape), (2, 2, 3))
+            self.assertAlmostEqual(float(images[0, 0, 0, 0]), 1.0)
+            self.assertAlmostEqual(float(images[0, 0, 0, 1]), 0.0)
+            self.assertAlmostEqual(float(images[1, 0, 0, 1]), 1.0)
+
+    @unittest.skipIf(Image is None, "Pillow is required for image loading tests")
+    @unittest.skipIf(not TORCH_AVAILABLE, "torch runtime is required for image tensor tests")
+    def test_batch_loading_gif_frames_orientation_and_invalid_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            gif_dir = os.path.join(tmp, "gif")
+            rotated_dir = os.path.join(tmp, "rotated")
+            os.makedirs(gif_dir, exist_ok=True)
+            os.makedirs(rotated_dir, exist_ok=True)
+            frames = [
+                Image.new("RGB", (2, 2), (255, 0, 0)),
+                Image.new("RGB", (2, 2), (0, 0, 255)),
+            ]
+            frames[0].save(
+                os.path.join(gif_dir, "anim.gif"),
+                save_all=True,
+                append_images=frames[1:],
+            )
+            with open(os.path.join(gif_dir, "broken.png"), "wb") as handle:
+                handle.write(b"not an image")
+            rotated = Image.new("RGB", (8, 4), (0, 0, 0))
+            rotated.paste((255, 0, 0), (0, 0, 4, 4))
+            rotated.paste((0, 0, 255), (4, 0, 8, 4))
+            exif = Image.Exif()
+            exif[0x0112] = 6
+            rotated.save(
+                os.path.join(rotated_dir, "rotated.jpg"),
+                quality=100,
+                exif=exif,
+            )
+            fake = FakeFolderPaths(tmp)
+            with mock.patch.dict(sys.modules, {"folder_paths": fake}):
+                node = batch_load_images.WOSAI_BatchLoadImages()
+                images, names, masks, metadata, _w, _h = node.load_images(
+                    folder_path="gif"
+                )
+                self.assertEqual(tuple(images.shape), (2, 2, 2, 3))
+                self.assertEqual(names, "anim.gif")
+                self.assertEqual(tuple(masks.shape), (2, 2, 2))
+                self.assertEqual(json.loads(metadata)["count"], 1)
+                self.assertAlmostEqual(float(images[0, 0, 0, 0]), 1.0)
+                self.assertAlmostEqual(float(images[1, 0, 0, 2]), 1.0)
+
+                rotated_images, rotated_names, _, _, _rot_w, _rot_h = node.load_images(
+                    folder_path="rotated"
+                )
+                self.assertEqual(tuple(rotated_images.shape), (1, 8, 4, 3))
+                self.assertEqual(rotated_names, "rotated.jpg")
+
+    @unittest.skipIf(Image is None, "Pillow is required for image loading tests")
+    @unittest.skipIf(not TORCH_AVAILABLE, "torch runtime is required for image tensor tests")
+    def test_batch_loading_unifies_mixed_dimensions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "album"), exist_ok=True)
+            Image.new("RGB", (4, 3), (255, 0, 0)).save(
+                os.path.join(tmp, "album", "a.png")
+            )
+            Image.new("RGB", (5, 3), (0, 255, 0)).save(
+                os.path.join(tmp, "album", "b.png")
+            )
+            fake = FakeFolderPaths(tmp)
+            with mock.patch.dict(sys.modules, {"folder_paths": fake}):
+                node = batch_load_images.WOSAI_BatchLoadImages()
+                images, names, masks, metadata, _w, _h = node.load_images(folder_path="album")
+
+            # 批次尺寸取出现最多的尺寸（并列取面积较小者）；其余图片等比缩放后居中填充，不再报错。
+            self.assertEqual(tuple(images.shape), (2, 3, 4, 3))
+            self.assertEqual(tuple(masks.shape), (2, 3, 4))
+            self.assertEqual(names, "a.png\nb.png")
+            info = json.loads(metadata)
+            self.assertEqual(info["size"], [4, 3])
+            self.assertTrue(info["unified"])
+            self.assertEqual(
+                [item["source_size"] for item in info["items"]],
+                [[4, 3], [5, 3]],
+            )
+            self.assertAlmostEqual(float(images[0, 0, 0, 0]), 1.0)
+            self.assertAlmostEqual(float(images[1, 0, 0, 1]), 1.0)
 
     def test_folder_fingerprint_invalidates_on_changes(self):
         with tempfile.TemporaryDirectory() as tmp:

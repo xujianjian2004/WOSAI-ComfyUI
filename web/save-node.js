@@ -3,7 +3,7 @@ import { t, onLangChange, offLangChange } from "./shared/i18n.js";
 import { makeDraggable } from "./shared/shared-utils.js";
 import { registerHudTab, unregisterHudTab } from "./shared/hud-kit.js";
 import { getGlassTheme, onGlassChange } from "./shared/glass-theme.js";
-import { quickToast } from "./shared/toast.js";
+import { quickToast, showToast } from "./shared/toast.js";
 import { SAVE_NODE_LIMITS, sanitizeSaveNodeData } from "./shared/save-node-data.js";
 import {
     favoriteDisplayName,
@@ -1825,20 +1825,20 @@ class WosaiSaveNode {
             URL.revokeObjectURL(url);
         } catch (e) {
             console.error("[SaveNode] export failed:", e);
-            alert(t("saveNode.exportFailed") + e.message);
+            showToast(`${t("saveNode.exportFailed")}${e?.message ? `: ${e.message}` : ""}`, { type: "error" });
         }
     }
 
     async _importData(file) {
         try {
             if (!file || file.size > SAVE_NODE_LIMITS.importBytes) {
-                alert(t("saveNode.invalidFileFormat"));
+                showToast(t("saveNode.invalidFileFormat"), { type: "warning" });
                 return;
             }
             const text = await file.text();
             const parsed = JSON.parse(text);
             if (!parsed || !Array.isArray(parsed.nodes)) {
-                alert(t("saveNode.invalidFileFormat"));
+                showToast(t("saveNode.invalidFileFormat"), { type: "warning" });
                 return;
             }
             const data = sanitizeSaveNodeData(parsed, {
@@ -1852,10 +1852,10 @@ class WosaiSaveNode {
             this.saveData();
 
             this.renderAll();
-            alert(t("saveNode.importSuccess"));
+            showToast(t("saveNode.importSuccess"), { type: "success" });
         } catch (e) {
             console.error("[SaveNode] import failed:", e);
-            alert(t("saveNode.importFailed") + e.message);
+            showToast(`${t("saveNode.importFailed")}${e?.message ? `: ${e.message}` : ""}`, { type: "error" });
         }
     }
 

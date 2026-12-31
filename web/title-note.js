@@ -26,7 +26,7 @@ function getMeasureContext() {
    ════════════════════════════════════════════════════════════════ */
 (function ensureTitleNoteCSS() {
     ensureWosaiStyles([
-        ["wosai-title-note-css", new URL("./styles/title-note.css?v=6", import.meta.url).href]
+        ["wosai-title-note-css", new URL("./styles/title-note.css?v=10", import.meta.url).href]
     ]);
 })();
 
@@ -588,6 +588,9 @@ class TitleNoteNode extends TitleNoteBaseNode {
             const v = parseFloat(this.lineHeightSlider.value);
             this.properties.lineHeight = isNaN(v) ? this.properties.lineHeight : Math.max(0.8, Math.min(3.0, v));
             this.lineHeightValue.textContent = this.properties.lineHeight.toFixed(1);
+            // 编辑态下画布不绘制文字，预览完全由 textarea 承担；必须同步其行高并重算节点尺寸。
+            this._freezeEditors();
+            this.updateTextareaStyle();
             app.graph.setDirtyCanvas(true);
         }));
         row2.appendChild(this.lineHeightSlider);
@@ -753,7 +756,8 @@ class TitleNoteNode extends TitleNoteBaseNode {
             { text: getWOSAIVar('--ws-tn-default-text'), bg: getWOSAIVar('--ws-tn-preset-sky-blue'), label: t("nodes.titleNote.presetSkyBlue") },
         ];
         const _presetBtnGroup = document.createElement("div");
-        Object.assign(_presetBtnGroup.style, { display: "flex", gap: "var(--ws-gap-sm)", flex: "1", alignItems: "center" });
+        _presetBtnGroup.className = "titlenote-preset-group";
+        Object.assign(_presetBtnGroup.style, { display: "flex", gap: "var(--ws-gap-sm)", flex: "0 0 auto", alignItems: "center" });
         _pairedPresets.forEach(p => {
             const btn = document.createElement("button");
             btn.type = "button";
@@ -871,12 +875,18 @@ class TitleNoteNode extends TitleNoteBaseNode {
         colorLbl.className = "titlenote-toolbar-label";
         colorLbl.textContent = t('common.color');
 
+        // 预设、描边与恢复默认绑成一个不换行的尾部组：窄窗口下整组一起换行，
+        // 避免“恢复默认”单独掉到下一行、与颜色预设分离。
+        const _colorTail = document.createElement("div");
+        _colorTail.className = "titlenote-color-tail";
+        _colorTail.appendChild(_presetBtnGroup);
+        _colorTail.appendChild(strokeBtn);
+        _colorTail.appendChild(resetBtn);
+
         btnGroup6.appendChild(colorLbl);
         btnGroup6.appendChild(textTarget.btn);
         btnGroup6.appendChild(bgTarget.btn);
-        btnGroup6.appendChild(_presetBtnGroup);
-        btnGroup6.appendChild(strokeBtn);
-        btnGroup6.appendChild(resetBtn);
+        btnGroup6.appendChild(_colorTail);
         row6.appendChild(btnGroup6);
         ctrlCol.appendChild(row6);
 
@@ -904,9 +914,18 @@ class TitleNoteNode extends TitleNoteBaseNode {
             const ox2 = (this.pos[0] + c.ds.offset[0]) * s;
             const oy2 = (this.pos[1] + c.ds.offset[1]) * s;
 
+            // 工具栏为 translateX(-50%) 居中定位，需按真实尺寸钳制到视口内，避免靠近画布边缘或窄窗口时被裁切。
+            const toolbarW = this.editToolbar.offsetWidth || 0;
+            const toolbarH = this.editToolbar.offsetHeight || 0;
+            const rawLeft = r.left + ox2 + (this.size[0] * s) / 2;
+            const rawTop = r.top + oy2 - TOOLBAR_OFFSET;
+            const minCenter = 8 + toolbarW / 2;
+            const maxCenter = Math.max(minCenter, window.innerWidth - 8 - toolbarW / 2);
+            const left = Math.min(Math.max(rawLeft, minCenter), maxCenter);
+            const top = Math.max(8, Math.min(rawTop, window.innerHeight - toolbarH - 8));
             Object.assign(this.editToolbar.style, {
-                left: r.left + ox2 + (this.size[0] * s) / 2 + "px",
-                top:  r.top  + oy2 - TOOLBAR_OFFSET + "px",
+                left: left + "px",
+                top: top + "px",
                 transform: "translateX(-50%)",
             });
 
@@ -995,6 +1014,8 @@ class TitleNoteNode extends TitleNoteBaseNode {
         this.editTextarea = document.createElement("textarea");
         this.editTextarea.className = "titlenote-textarea";
         this.editTextarea.setAttribute("data-wosai-panel", "");
+        // 编辑框不是浮层：禁止面板拖拽接管，否则光标会变成 move 并被拖走。
+        this.editTextarea.setAttribute("data-no-drag", "");
         // The node grows to its pasted content; do not let the browser insert
         // visual soft wraps before that measurement has completed.
         this.editTextarea.wrap = "off";
@@ -1129,12 +1150,6 @@ class TitleNoteNode extends TitleNoteBaseNode {
     updateTextareaStyle () {
         if (!this.editTextarea) return;
 
-        const rawAlpha = Number(this.properties.backgroundAlpha);
-        const alpha = Number.isFinite(rawAlpha) ? Math.max(0, Math.min(1, rawAlpha)) : 0;
-        const editorBackground = alpha > 0
-            ? this.hexToRGBA(this.properties.backgroundColor, alpha)
-            : "transparent";
-
         Object.assign(this.editTextarea.style, {
             fontSize:   this.properties.fontSize * (LGraphCanvas.active_canvas?.ds?.scale || 1) + "px",
             fontFamily:  getComfyUIFont(),
@@ -1147,10 +1162,14 @@ class TitleNoteNode extends TitleNoteBaseNode {
             overflowY:     "hidden",
             textShadow:    "none",
         });
-        this.editTextarea.style.setProperty("background", editorBackground, "important");
+        // 编辑框必须完全透明：背景由画布按圆角绘制，若在此处再画一层矩形背景，
+        // 编辑态会出现与节点圆角不一致的矩形色块。
+        this.editTextarea.style.setProperty("background", "transparent", "important");
         this.editTextarea.style.setProperty("border", "none", "important");
         this.editTextarea.style.setProperty("outline", "none", "important");
         this.editTextarea.style.setProperty("box-shadow", "none", "important");
+        this.editTextarea.style.setProperty("backdrop-filter", "none", "important");
+        this.editTextarea.style.setProperty("-webkit-backdrop-filter", "none", "important");
         this.editTextarea.style.webkitTextStroke = "";
         this.editTextarea.style.removeProperty("paint-order");
         this._updateRainbowPreview();

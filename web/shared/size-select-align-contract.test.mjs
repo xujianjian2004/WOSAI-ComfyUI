@@ -83,9 +83,9 @@ test("front-end echoes the real pixel area and the latent grid", () => {
     assert.match(css, /\.ss-preview\.is-extreme \.ss-preview-meta \{/);
 });
 
-test("the align multiple survives save and load", () => {
-    // serialize 漏掉新 widget 会让保存再打开后对齐粒度丢回默认
-    assert.match(sizeSelectJs, /const coreWidgets = \[manW, scmW, sclW, resW, aspW, cusW, cusH, almW, fedW\]/);
+test("the align multiple and upscale_method survive save and load", () => {
+    // serialize 漏掉新 widget 会让保存再打开后对齐粒度 / 插值算法丢回默认
+    assert.match(sizeSelectJs, /const coreWidgets = \[manW, scmW, sclW, resW, aspW, cusW, cusH, almW, fedW, upmW\]/);
 });
 
 test("the preview stays on one line and degrades by truncating, never overflowing", () => {

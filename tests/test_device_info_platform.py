@@ -64,10 +64,36 @@ class DeviceInfoPathCollectionTests(unittest.TestCase):
                     sys.modules["folder_paths"] = previous
 
         self.assertEqual(paths["comfyui"]["status"], "ok")
+        self.assertEqual(paths["comfyui"]["value"][0]["path"], str(root.resolve()))
         self.assertEqual(paths["input"]["status"], "ok")
         self.assertEqual(paths["models_checkpoints"]["status"], "ok")
         self.assertNotIn("models_unet", paths)
         self.assertNotIn("models_text_encoders", paths)
+
+    def test_single_directory_getter_failure_is_isolated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "output").mkdir()
+            fake = types.ModuleType("folder_paths")
+            fake.__file__ = str(root / "folder_paths.py")
+            fake.get_user_directory = lambda: (_ for _ in ()).throw(OSError("missing"))
+            fake.get_input_directory = lambda: str(root / "output")
+            fake.get_output_directory = lambda: str(root / "output")
+            fake.get_temp_directory = lambda: None
+            fake.get_folder_paths = lambda _kind: []
+            previous = sys.modules.get("folder_paths")
+            sys.modules["folder_paths"] = fake
+            try:
+                paths = device_info._paths()
+            finally:
+                if previous is None:
+                    sys.modules.pop("folder_paths", None)
+                else:
+                    sys.modules["folder_paths"] = previous
+        self.assertEqual(paths["user"]["status"], "error")
+        self.assertEqual(paths["input"]["status"], "ok")
+        self.assertEqual(paths["output"]["status"], "ok")
+        self.assertEqual(paths["temp"]["status"], "ok")
 
 
 class DeviceInfoRobustnessTests(unittest.TestCase):

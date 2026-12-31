@@ -64,6 +64,7 @@ class Registry:
                 try:
                     spec.loader.exec_module(mod)
                 except Exception as e:  # import-time fatal errors must be visible
+                    sys.modules.pop(module_name, None)
                     logger.error("Failed to load node module %s: %s", file_path.name, e)
                     failures.append(file_path.name)
                     continue

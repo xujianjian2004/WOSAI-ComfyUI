@@ -234,6 +234,19 @@
   --ws-pp-clear-menu-min-width: 160px;
   --ws-pp-pager-size: 24px;
 
+  /* ── BatchPrompt ── */
+  --ws-bp-card-min-width: 230px;
+  --ws-bp-card-min-height: 142px;
+  --ws-bp-card-textarea-min-height: 104px;
+  --ws-bp-card-head-min-height: 28px;
+  --ws-bp-import-textarea-min-height: 72px;
+  --ws-bp-import-textarea-max-height: 160px;
+  --ws-bp-panel-min-height: 330px;
+  --ws-bp-number-width: 84px;
+  --ws-bp-settings-label-width: 120px;
+  --ws-bp-status-min-height: 18px;
+  --ws-bp-checkbox-size: 16px;
+
   /* ── 焦点环 ── */
   --ws-focus-ring:        0 0 0 2px var(--ws-accent);
   --ws-focus-ring-width:  2px;
@@ -595,9 +608,6 @@
   --ws-compare-view-icon-size: 14px;
   /* 滑动标签与分割线之间的间隙（左右两枚共用） */
   --ws-compare-label-gap: 6px;
-  --ws-get-widget-node-min-width: 300px;
-  --ws-get-widget-node-min-height: 132px;
-  --ws-get-widget-control-height: 92px;
   --ws-sn-dialog-ring: 0 0 0 2px var(--ws-accent);
   --ws-sn-dialog-glow: 0 0 36px color-mix(in srgb, var(--ws-accent) 40%, transparent);
   --ws-sn-input-focus-ring: 0 0 0 2px color-mix(in srgb, var(--ws-accent) 30%, transparent);
@@ -966,11 +976,15 @@
   --ws-toast-radius: 10px;
   --ws-toast-flash-padding: 4px 10px;
   --ws-toast-flash-max-width: 360px;
+  /* 长报错/多行提示的最大宽度：允许换行，避免关键信息被裁切 */
+  --ws-toast-max-width: 560px;
   /* ── Tooltip ── */
   --ws-tt-padding: 4px 10px;
   --ws-tt-font-size: 12px;
   --ws-tt-radius: 6px;
   --ws-tt-max-width: 360px;
+  /* 长提示（双语说明）换行后的最大宽度 */
+  --ws-tt-wrap-max-width: 340px;
   --ws-tt-shadow: 0 4px 16px rgba(0,0,0,.3);
   /* ── VisualFX ── */
   --ws-fx-blur-radius: 24px;
@@ -1009,6 +1023,13 @@
   --ws-ai-video-height: 190px;
   --ws-ai-seek-height: 18px;
   --ws-ai-icon-size: 20px;
+  /* AI 面板按钮最小高度：保证 28px 以上可点区域 */
+  --ws-ai-btn-height: 28px;
+  /* 弹出菜单最小宽度与删除按钮命中区外扩 */
+  --ws-ai-menu-min-width: 168px;
+  --ws-ai-hit-expand: 4px;
+  /* Toast 入场偏移 */
+  --ws-toast-offset-y: 6px;
 }
 
 /* ═══ 浅色主题 ═══ */

@@ -31,7 +31,7 @@ def normalize_labels(raw: str) -> list[str]:
 
 class WOSAI_Selector:
     CATEGORY = f"{CATEGORY_PREFIX}Logic"
-    DESCRIPTION = "Choose a labelled option and output its zero-based index"
+    DESCRIPTION = "Pick a labelled option and output its zero-based index"
     RETURN_TYPES = ("INT",)
     RETURN_NAMES = ("index",)
     FUNCTION = "select"
@@ -79,7 +79,7 @@ class WOSAI_Selector:
         try:
             columns_value = int(columns)
             selected_value = int(selected_index)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return "columns and selected_index must be integers"
         if not 1 <= columns_value <= MAX_COLUMNS:
             return f"columns must be between 1 and {MAX_COLUMNS}"
@@ -91,7 +91,7 @@ class WOSAI_Selector:
     def _as_int(value: object, default: int = 0) -> int:
         try:
             return int(value)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return default
 
     @classmethod
@@ -118,7 +118,7 @@ class WOSAI_Selector:
 
 class WOSAI_BooleanSelector:
     CATEGORY = f"{CATEGORY_PREFIX}Logic"
-    DESCRIPTION = "Choose False or True with a compact two-button control"
+    DESCRIPTION = "Compact two-button False/True selector"
     RETURN_TYPES = ("BOOLEAN",)
     RETURN_NAMES = ("value",)
     FUNCTION = "select"

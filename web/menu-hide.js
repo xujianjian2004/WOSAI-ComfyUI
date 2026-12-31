@@ -4,6 +4,7 @@
 //       收集与隐藏。避免修改 LiteGraph 原型，兼容新版上下文菜单 API。
 // 存储：localStorage，键以 "wosai-" 前缀，与 settings.js 一致。
 import { t, onLangChange } from "./shared/i18n.js";
+import { showToast } from "./shared/toast.js";
 import { app } from "../../../scripts/app.js";
 import { glassT, getGlassTheme } from "./shared/glass-theme.js";
 import { calcSnapToNodeSide } from "./shared/canvas-utils.js";
@@ -684,7 +685,21 @@ function openMenuHideManager() {
         render();
     };
     reset.onclick = () => {
-        if (confirm(t("settings.menuHideConfirmReset"))) { MenuHide.resetAll(); render(); }
+        const previous = JSON.parse(JSON.stringify(MenuHide.config || { canvas: {}, node: {} }));
+        MenuHide.resetAll();
+        render();
+        showToast(t("settings.menuHideResetDone", "已恢复所有隐藏的菜单项"), {
+            type: "success",
+            action: {
+                label: t("settings.undo", "撤销"),
+                onClick: () => {
+                    MenuHide.config = previous;
+                    MenuHide.saveConfig();
+                    MenuHide._applyHideToOpenMenus();
+                    render();
+                },
+            },
+        });
     };
     confirmHide.onclick = () => MenuHide.setEnabled(true);
     cancelSettings.onclick = () => _closeMenuHideManager();

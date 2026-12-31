@@ -59,6 +59,13 @@ class PresetPromptSelectorTests(unittest.TestCase):
             self.node.select_preset("bad-index", payload, prompt_cn="", prompt_en=""),
             ("甲", "A"),
         )
+        self.assertEqual(
+            self.node.select_preset(float("inf"), payload, prompt_cn="", prompt_en=""),
+            ("甲", "A"),
+        )
+        schema = self.node.INPUT_TYPES()
+        self.assertNotIn("prompt_cn", schema["required"])
+        self.assertEqual(schema["optional"]["prompt_cn"][1]["default"], "")
 
     def test_catalog_defaults_provide_at_least_nine_presets_per_category(self):
         required = self.node.INPUT_TYPES()["required"]
@@ -110,6 +117,8 @@ class SelectorValidationTests(unittest.TestCase):
     def test_invalid_integer_arguments_return_validation_errors(self):
         self.assertIn("integers", WOSAI_Selector.VALIDATE_INPUTS("bad", '["a","b"]', 2))
         self.assertIn("integers", WOSAI_Selector.VALIDATE_INPUTS("0", '["a"]', "bad"))
+        self.assertIn("integers", WOSAI_Selector.VALIDATE_INPUTS(float("inf"), '["a"]', 2))
+        self.assertEqual(WOSAI_Selector().select(float("inf"), '["a"]'), (0,))
         self.assertEqual(
             WOSAI_Selector.IS_CHANGED("bad", '["a"]', "bad"), (0, '["a"]', MAX_COLUMNS)
         )
@@ -198,6 +207,18 @@ class SizeSelectTensorResizeTests(unittest.TestCase):
 
         self.assertEqual(output["samples"].dtype, image.dtype)
         self.assertEqual(output["samples"].device, image.device)
+
+    def test_latent_edge_modes_resize_to_the_reported_size(self):
+        latent = {"samples": torch.zeros((1, 4, 32, 48), dtype=torch.float32)}
+        _, _, output, width, height = self.node.calculate_size(
+            Manual_Mode="on",
+            scale_method="LongestSide",
+            Custom_Width=512,
+            Custom_Height=512,
+            latent=latent,
+        )
+        self.assertEqual((width, height), (512, 344))
+        self.assertEqual(tuple(output["samples"].shape)[-2:], (43, 64))
 
     def test_vae_encode_uses_reported_16x_spatial_compression(self):
         class FluxStyleVAE:

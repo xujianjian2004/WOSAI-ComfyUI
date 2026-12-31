@@ -153,7 +153,7 @@ def _default_presets_json() -> str:
 def _normalize_presets(raw_data: str) -> list[dict[str, str]]:
     try:
         parsed: Any = json.loads(raw_data)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, RecursionError):
         return DEFAULT_PRESETS
 
     if not isinstance(parsed, list):
@@ -184,7 +184,7 @@ class WOSAI_PresetPromptSelector:
     """Select a saved bilingual prompt preset from a compact tab widget."""
 
     CATEGORY = f"{CATEGORY_PREFIX}提示词"
-    DESCRIPTION = "Manage bilingual prompt presets with nine default labels; click a label to output the selected prompt"
+    DESCRIPTION = "Manage bilingual presets; click a label to output it"
     RETURN_TYPES = ("STRING", "STRING")
     RETURN_NAMES = ("prompt_cn", "prompt_en")
     # Prompt Manager can be queued on its own. Mark it as a terminal output so
@@ -198,8 +198,10 @@ class WOSAI_PresetPromptSelector:
             "required": {
                 "active_index": ("INT", {"default": 0, "min": 0, "max": 998, "step": 1}),
                 "presets_data": ("STRING", {"default": _default_presets_json(), "multiline": False}),
-                "prompt_cn": ("STRING", {"default": DEFAULT_PRESETS[0]["prompt_cn"], "multiline": True}),
-                "prompt_en": ("STRING", {"default": DEFAULT_PRESETS[0]["prompt_en"], "multiline": True}),
+            },
+            "optional": {
+                "prompt_cn": ("STRING", {"default": "", "multiline": True}),
+                "prompt_en": ("STRING", {"default": "", "multiline": True}),
             },
         }
 
@@ -223,7 +225,7 @@ class WOSAI_PresetPromptSelector:
         presets = _normalize_presets(presets_data)
         try:
             active_value = int(active_index or 0)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             active_value = 0
         index = max(0, min(active_value, len(presets) - 1))
         selected = presets[index]

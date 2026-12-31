@@ -9,7 +9,7 @@ from wosai_core.config import CATEGORY_PREFIX
 class WOSAI_TitleNote:
     """标题注释：画布标题/注释节点（纯前端，无执行逻辑）。"""
 
-    DESCRIPTION = "Canvas text annotation with font-size, line-height, letter-spacing, animation, and color"
+    DESCRIPTION = "Canvas text note with font, color, background and radius styles"
 
     @classmethod
     def INPUT_TYPES(cls):

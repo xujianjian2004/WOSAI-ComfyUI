@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import math
-import os
 from typing import Any
 
 import torch
@@ -90,7 +89,7 @@ def _points_ui_payload(saved: dict[str, Any]) -> dict[str, Any]:
 
 class WOSAI_PointsEditor(PreviewImage):
     CATEGORY = f"{CATEGORY_PREFIX}Image"
-    DESCRIPTION = "Annotate positive points, negative points, and boxes on an image"
+    DESCRIPTION = "Annotate positive/negative points and boxes on an image"
     RETURN_TYPES = ("STRING", "STRING", "STRING", "INT")
     RETURN_NAMES = ("positive_coords", "negative_coords", "bboxes", "frame_index")
     FUNCTION = "annotate"
@@ -154,9 +153,11 @@ class WOSAI_PointsEditor(PreviewImage):
         scale = _safe_float(preview_scale, default=0.75, low=0.1, high=1.0)
         preview = image
         if scale < 0.999:
+            target_h = max(1, int(height * scale))
+            target_w = max(1, int(width * scale))
             preview = torch.nn.functional.interpolate(
                 image.movedim(-1, 1),
-                scale_factor=scale,
+                size=(target_h, target_w),
                 mode="bilinear",
                 align_corners=False,
             ).movedim(1, -1)
@@ -183,7 +184,7 @@ class WOSAI_PointsEditor(PreviewImage):
 
 class WOSAI_ImageCompare(PreviewImage):
     CATEGORY = f"{CATEGORY_PREFIX}Image"
-    DESCRIPTION = "Compare two images with an interactive split view"
+    DESCRIPTION = "Compare two images with a draggable split line"
     # 与 rgthree-comfy 的 Image Comparer 对齐：公开一个 images(IMAGE) 输出端口，
     # 把参与对比的图像透传给下游。旧版继承 SaveImage 的 ("images",) 名称却把
     # RETURN_TYPES 显式设空，导致 /object_info 出现名称/类型不匹配的幽灵端口。
@@ -221,9 +222,11 @@ class WOSAI_ImageCompare(PreviewImage):
         # images 端口与 rgthree Image Comparer 同构：优先透传 A，其次 B，让下游
         # 能继续用其中一路图像。本仓额外支持视频与路径输入，而端口声明为 IMAGE，
         # 故只透传真正的图像张量；视频对象塞进 IMAGE 连线会破坏类型契约。
-        forwarded = image_a if image_a is not None else image_b
-        if image_batch_size(forwarded) <= 0:
-            forwarded = None
+        forwarded = None
+        for candidate in (image_a, image_b):
+            if image_batch_size(candidate) > 0:
+                forwarded = candidate
+                break
 
         # result 键必须存在：缺失时 /object_info 虽声明了端口，任何连线都会拿到空值。
         return {
@@ -232,121 +235,12 @@ class WOSAI_ImageCompare(PreviewImage):
         }
 
 
-class WOSAI_GetWidget:
-    CATEGORY = f"{CATEGORY_PREFIX}Tools"
-    DESCRIPTION = "Read one or all serialized widget values from a connected node"
-    RETURN_TYPES = ("STRING",)
-    RETURN_NAMES = ("widget_value",)
-    FUNCTION = "get_widget"
-
-    @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {},
-            "optional": {
-                "target_output": ("*", {}),
-                "widget_name": ("STRING", {"default": "", "multiline": False}),
-                "include_name": ("BOOLEAN", {"default": True}),
-                "include_extension": ("BOOLEAN", {"default": True}),
-            },
-            "hidden": {
-                "unique_id": "UNIQUE_ID",
-                "dynprompt": "DYNPROMPT",
-            },
-        }
-
-    @classmethod
-    def IS_CHANGED(cls, **kwargs: Any) -> float:
-        # 返回 NaN 使 ComfyUI 在每次执行时都重新计算本节点：
-        # 其输出随所连接目标节点的控件动态变化，不应被缓存复用。
-        return float("nan")
-
-    @staticmethod
-    def _is_link(value):
-        return (
-            isinstance(value, list)
-            and len(value) >= 2
-            and isinstance(value[0], (int, str))
-            and isinstance(value[1], int)
-        )
-
-    @staticmethod
-    def _format(value, include_extension):
-        if isinstance(value, (dict, list)):
-            text = json.dumps(value, ensure_ascii=False)
-        else:
-            text = str(value)
-        if not include_extension:
-            base, extension = os.path.splitext(text)
-            if extension.lower() in {
-                ".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp4", ".mov",
-                ".mkv", ".wav", ".mp3", ".json", ".txt", ".safetensors",
-                ".ckpt", ".pt", ".pth",
-            }:
-                text = base
-        return text
-
-    def get_widget(
-        self,
-        unique_id: str,
-        dynprompt: object,
-        target_output: object = None,
-        widget_name: str = "",
-        include_name: bool = True,
-        include_extension: bool = True,
-    ) -> tuple:
-        current = dynprompt.get_node(unique_id)
-        target_link = current.get("inputs", {}).get("target_output")
-        if not self._is_link(target_link):
-            raise ValueError("Connect any output of the target node")
-        target_id = target_link[0]
-        if not dynprompt.has_node(target_id):
-            raise KeyError(f"Target node not found: {target_id}")
-        inputs = dynprompt.get_node(target_id).get("inputs", {})
-
-        def render(name, value):
-            formatted = self._format(value, include_extension)
-            return f"{name}: {formatted}" if include_name else formatted
-
-        requested = str(widget_name or "").strip()
-        if requested:
-            if requested not in inputs:
-                available = ", ".join(sorted(inputs))
-                raise NameError(f"Widget not found: {requested}. Available: {available}")
-            return (render(requested, inputs[requested]),)
-        return ("\n".join(render(name, value) for name, value in inputs.items()),)
-
-
-class WOSAI_FirstLastFrame:
-    CATEGORY = f"{CATEGORY_PREFIX}Image"
-    DESCRIPTION = "Extract the first and last frame from an image batch"
-    RETURN_TYPES = ("IMAGE", "IMAGE")
-    RETURN_NAMES = ("first_frame", "last_frame")
-    FUNCTION = "extract"
-
-    @classmethod
-    def INPUT_TYPES(cls):
-        return {"required": {"image": ("IMAGE",)}}
-
-    def extract(self, image: torch.Tensor) -> tuple:
-        if image is None or int(image.shape[0]) == 0:
-            if image is None:
-                raise ValueError("image is required")
-            empty = image.new_zeros((1, *image.shape[1:]))
-            return empty, empty.clone()
-        return image[:1], image[-1:]
-
-
 NODE_CLASS_MAPPINGS = {
     "WOSAI_PointsEditor": WOSAI_PointsEditor,
     "WOSAI_ImageCompare": WOSAI_ImageCompare,
-    "WOSAI_GetWidget": WOSAI_GetWidget,
-    "WOSAI_FirstLastFrame": WOSAI_FirstLastFrame,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
     "WOSAI_PointsEditor": "Points Editor",
     "WOSAI_ImageCompare": "Image Compare",
-    "WOSAI_GetWidget": "Get Widget",
-    "WOSAI_FirstLastFrame": "First / Last Frame",
 }

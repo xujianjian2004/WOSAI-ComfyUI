@@ -282,7 +282,12 @@ def resolve_source_path(value: Any) -> Path | None:
             except Exception:
                 base = None
             if base:
-                candidate = Path(base) / str(value.get("subfolder") or "") / str(filename)
+                try:
+                    root = Path(base).resolve(strict=True)
+                    candidate = (root / str(value.get("subfolder") or "") / str(filename)).resolve(strict=True)
+                    candidate.relative_to(root)
+                except (OSError, ValueError, RuntimeError):
+                    return None
                 if candidate.is_file():
                     return candidate
         return None
@@ -308,7 +313,20 @@ def _resolve_path_string(raw: str) -> Path | None:
     except Exception:
         filename, base = raw, None
     if base:
-        candidate = Path(base) / filename
+        try:
+            root = Path(base).resolve(strict=True)
+            candidate = (root / filename).resolve(strict=True)
+            candidate.relative_to(root)
+        except (OSError, ValueError, RuntimeError):
+            return None
+        for _, directory in managed_directories():
+            try:
+                candidate.relative_to(directory.resolve())
+                break
+            except (OSError, ValueError):
+                continue
+        else:
+            return None
         return candidate if candidate.is_file() else None
     candidate = Path(raw)
     if candidate.is_absolute():

@@ -119,11 +119,13 @@ function colorPickerPosition(event, position, node) {
 
 function openColorPicker(widget, node, event, position) {
     closeColorPicker();
+    closePresetMenu();
     const { left, top } = colorPickerPosition(event, position, node);
     const picker = document.createElement("input");
     picker.type = "color";
     picker.value = HEX_COLOR_PATTERN.test(widget.value) ? widget.value : DEFAULT_COLOR;
     picker.className = "wosai-color-picker-trigger";
+    picker.setAttribute("aria-label", t("nodeDefs.WOSAI_CommonColor.inputs.custom_color.name", "Color Preview"));
     picker.style.left = `${left}px`;
     picker.style.top = `${top}px`;
     const applyColor = (value) => {
@@ -155,6 +157,7 @@ function closePresetMenu() {
     if (!activePresetMenu) return;
     clearTimeout(activePresetMenu.timer);
     document.removeEventListener("pointerdown", activePresetMenu.dismiss, true);
+    activePresetMenu.abort?.abort();
     activePresetMenu.menu.remove();
     activePresetMenu = null;
 }
@@ -175,13 +178,13 @@ function stepPreset(widget, node, offset) {
 
 function openPresetMenu(widget, node, event) {
     closePresetMenu();
+    closeColorPicker();
     const menu = document.createElement("div");
     menu.setAttribute("role", "listbox");
     menu.className = "wosai-color-preset-menu";
-    const left = Math.min(Math.max(event.clientX || 8, 8), window.innerWidth - 228);
-    const top = Math.min(Math.max((event.clientY || 8) + 6, 8), window.innerHeight - 328);
-    menu.style.left = `${left}px`;
-    menu.style.top = `${top}px`;
+    // 先临时定位到左上角，挂载后按真实尺寸做视口钳制，避免窄/矮窗口菜单越界。
+    menu.style.left = "0px";
+    menu.style.top = "0px";
 
     for (const name of PRESET_OPTIONS) {
         const button = document.createElement("button");
@@ -209,11 +212,26 @@ function openPresetMenu(widget, node, event) {
         menu.append(button);
     }
     document.body.append(menu);
+    const menuWidth = menu.offsetWidth || 220;
+    const menuHeight = menu.offsetHeight || 320;
+    const anchorX = event.clientX || 8;
+    const left = Math.max(8, Math.min(anchorX, window.innerWidth - menuWidth - 8));
+    let top = (event.clientY || 8) + 6;
+    if (top + menuHeight > window.innerHeight - 8) top = (event.clientY || 8) - menuHeight - 6;
+    // 即使触发点越界（视口外/贴底），仍保证菜单完整落在视口内。
+    top = Math.max(8, Math.min(top, window.innerHeight - menuHeight - 8));
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
     const dismiss = (dismissEvent) => {
         if (!menu.contains(dismissEvent.target)) closePresetMenu();
     };
     const timer = setTimeout(() => document.addEventListener("pointerdown", dismiss, true), 0);
-    activePresetMenu = { menu, dismiss, timer };
+    const abort = new AbortController();
+    window.addEventListener("keydown", (keyEvent) => {
+        if (keyEvent.key === "Escape") closePresetMenu();
+    }, { signal: abort.signal });
+    window.addEventListener("resize", closePresetMenu, { signal: abort.signal });
+    activePresetMenu = { menu, dismiss, timer, abort };
 }
 
 function drawColorPill(ctx, width, widgetY, color, label, value, showArrows = true) {

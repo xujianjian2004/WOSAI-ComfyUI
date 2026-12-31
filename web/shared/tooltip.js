@@ -16,6 +16,7 @@ function _ensure() {
     if (_tipEl && document.body.contains(_tipEl)) return _tipEl;
     _tipEl = document.createElement('div');
     _tipEl.className = 'ws-tip';
+    _tipEl.setAttribute('role', 'tooltip');
     _tipEl.style.cssText =
         'position:fixed;z-index:var(--ws-z-tooltip);padding:var(--ws-tt-padding);font-size:var(--ws-tt-font-size);line-height:1.3;' +
         'white-space:nowrap!important;word-break:keep-all;pointer-events:none;border-radius:var(--ws-tt-radius);display:none;' +
@@ -24,6 +25,35 @@ function _ensure() {
         'border:var(--ws-border-width-thin) solid var(--ws-border);box-shadow:var(--ws-tt-shadow)';
     document.body.appendChild(_tipEl);
     return _tipEl;
+}
+
+// 长提示（双语说明、带分隔符或超过一行可读长度的文案）允许换行，避免被 nowrap 裁切。
+function _isLongTip(text) {
+    const value = String(text ?? '');
+    if (value.includes('\n')) return true;
+    if (value.length > 26) return true;
+    return /[\u3400-\u9fff][\s\S]*[|/｜][\s\S]*[\u3400-\u9fff]/.test(value) && value.length > 18;
+}
+
+function _applyTipLayout(el, text) {
+    const wrap = _isLongTip(text);
+    if (wrap) {
+        el.style.setProperty('white-space', 'pre-line', 'important');
+        el.style.setProperty('word-break', 'normal', 'important');
+        el.style.setProperty('overflow-wrap', 'anywhere', 'important');
+        el.style.setProperty('width', 'auto', 'important');
+        el.style.setProperty('max-width', 'min(var(--ws-tt-wrap-max-width), 92vw)', 'important');
+        el.style.setProperty('text-align', 'left', 'important');
+        el.style.setProperty('line-height', '1.45', 'important');
+    } else {
+        el.style.setProperty('white-space', 'nowrap', 'important');
+        el.style.setProperty('word-break', 'keep-all', 'important');
+        el.style.removeProperty('overflow-wrap');
+        el.style.setProperty('width', 'max-content', 'important');
+        el.style.setProperty('max-width', 'min(var(--ws-tt-max-width), 92vw)', 'important');
+        el.style.setProperty('text-align', 'center', 'important');
+        el.style.setProperty('line-height', '1.3', 'important');
+    }
 }
 
 function _isCaptionedMiniBarAnchor(anchorEl) {
@@ -51,9 +81,13 @@ export function showTip(anchorEl, text) {
     clearTimeout(_hideTipTimer);    // 取消淡出定时器，防止 show 之后立刻被隐藏
     try { t.setAttribute('data-theme', getGlassTheme()); } catch (_) {}
     t.textContent = text;
+    _applyTipLayout(t, text);
     t.style.display = 'block';
     t.style.opacity = '1';
     t.style.pointerEvents = 'none';
+    // 先回到左上角测量，避免沿用上次 left 导致换行宽度受可用空间挤压。
+    t.style.left = '0px';
+    t.style.top = '0px';
     const r = anchorEl.getBoundingClientRect();
     const tr = t.getBoundingClientRect();
     let left = r.left + r.width / 2 - tr.width / 2;

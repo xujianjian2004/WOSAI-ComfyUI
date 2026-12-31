@@ -9,6 +9,7 @@ import {
     patchPromptNodeInputs,
     splitPromptLines,
 } from "./shared/ai-tools-core.js";
+import { MAX_PROMPTS, MAX_PROMPT_LENGTH } from "./shared/batch-prompt-core.js";
 
 const NODE_TYPE = "WOSAI_PromptQueue";
 
@@ -59,7 +60,7 @@ async function readTxt(file) {
 
 function createPromptQueueUI(node) {
     ensureWosaiStyles([
-        ["wosai-ai-tools-css", new URL("./styles/ai-tools.css?v=9", import.meta.url).href],
+        ["wosai-ai-tools-css", new URL("./styles/ai-tools.css?v=12", import.meta.url).href],
     ]);
     const jsonWidget = getWidget(node, "prompts_json");
     hideSerializableWidget(jsonWidget);
@@ -69,22 +70,23 @@ function createPromptQueueUI(node) {
 
     const toolbar = document.createElement("div");
     toolbar.className = "wosai-ai-toolbar";
-    const addBtn = createButton("nodes.promptQueue.add", "Add");
+    const addBtn = createButton("nodes.promptQueue.add", "Add", "wosai-ai-btn--primary");
+    const queueOneBtn = createButton("nodes.promptQueue.queueCurrent", "Queue Current", "wosai-ai-btn--primary");
+    const queueAllBtn = createButton("nodes.promptQueue.queueAll", "Queue All");
+    const importBtn = createButton("nodes.promptQueue.importMenu", "Import");
+    importBtn.textContent = `${importBtn.textContent} ▾`;
+    importBtn.classList.add("wosai-ai-menu-trigger");
+    importBtn.setAttribute("aria-haspopup", "menu");
+    importBtn.setAttribute("aria-expanded", "false");
+    const clearBtn = createButton("nodes.promptQueue.clear", "Clear", "wosai-ai-btn--danger");
     const importSplitBtn = createButton("nodes.promptQueue.importSplit", "Import TXT");
     const importSingleBtn = createButton("nodes.promptQueue.importSingle", "Append TXT");
     const folderBtn = createButton("nodes.promptQueue.importFolder", "Import Folder");
-    const queueAllBtn = createButton("nodes.promptQueue.queueAll", "Queue All");
-    const queueOneBtn = createButton("nodes.promptQueue.queueCurrent", "Queue Current");
-    const clearBtn = createButton("nodes.promptQueue.clear", "Clear", "wosai-ai-btn--danger");
-    toolbar.append(
-        addBtn,
-        importSplitBtn,
-        importSingleBtn,
-        folderBtn,
-        queueAllBtn,
-        queueOneBtn,
-        clearBtn,
-    );
+    for (const item of [importSplitBtn, importSingleBtn, folderBtn]) {
+        item.classList.add("wosai-ai-menu-item");
+        item.setAttribute("role", "menuitem");
+    }
+    toolbar.append(addBtn, queueOneBtn, queueAllBtn, importBtn, clearBtn);
 
     const info = document.createElement("div");
     info.className = "wosai-ai-info";
@@ -97,16 +99,66 @@ function createPromptQueueUI(node) {
     list.className = "wosai-ai-list";
 
     const getItems = () => parsePromptList(jsonWidget?.value);
+    let revision = 0;
+    let removed = false;
+    let queueBusy = false;
+
+    const limitReached = () => {
+        showToast(
+            t("nodes.promptQueue.limitReached", "Up to {count} prompts").replace("{count}", String(MAX_PROMPTS)),
+            { type: "warning" },
+        );
+    };
+
+    const currentIndex = () => {
+        const widget = getWidget(node, "index");
+        const total = getItems().length;
+        if (!total) return 0;
+        const value = Math.floor(Number(widget?.value) || 0);
+        return Math.max(0, Math.min(total - 1, value));
+    };
 
     const updateInfo = () => {
-        info.textContent = `${t("nodes.promptQueue.count", "Prompts")}: ${getItems().length}`;
+        const total = getItems().length;
+        const current = currentIndex();
+        info.textContent = total
+            ? `${t("nodes.promptQueue.count", "Prompts")}: ${total} · ${t("nodes.promptQueue.current", "Current")} #${current + 1}`
+            : `${t("nodes.promptQueue.count", "Prompts")}: 0`;
     };
 
     const writeItems = (items) => {
         if (!jsonWidget) return;
-        jsonWidget.value = formatPromptList(items);
+        revision += 1;
+        jsonWidget.value = formatPromptList(
+            (items || []).slice(0, MAX_PROMPTS).map((item) =>
+                String(item ?? "").slice(0, MAX_PROMPT_LENGTH),
+            ),
+        );
         app.graph?.setDirtyCanvas?.(true, false);
         updateInfo();
+    };
+
+    const finishImport = (all, previous, truncated, baseRevision) => {
+        if (removed || revision !== baseRevision) return;
+        writeItems(all);
+        renderCards();
+        const message = truncated
+            ? t("nodes.promptQueue.importTruncated", "Too many prompts — truncated to {count}")
+                .replace("{count}", String(all.length))
+            : t("nodes.promptQueue.importDone", "Imported {count} prompts")
+                .replace("{count}", String(all.length));
+        showToast(message, {
+            type: truncated ? "warning" : "success",
+            action: previous.length
+                ? {
+                    label: t("nodes.promptQueue.undo", "Undo"),
+                    onClick: () => {
+                        writeItems(previous);
+                        renderCards();
+                    },
+                }
+                : undefined,
+        });
     };
 
     const renderCards = () => {
@@ -115,7 +167,7 @@ function createPromptQueueUI(node) {
         if (!items.length) {
             const empty = document.createElement("div");
             empty.className = "wosai-ai-empty";
-            empty.textContent = t("nodes.promptQueue.empty", "No prompts yet");
+            empty.textContent = t("nodes.promptQueue.emptyHint", "No prompts yet — click Add or drop .txt files");
             list.appendChild(empty);
             updateInfo();
             return;
@@ -131,11 +183,26 @@ function createPromptQueueUI(node) {
             label.className = "wosai-ai-index";
             label.textContent = `#${index + 1}`;
             const remove = createButton("nodes.promptQueue.delete", "Delete", "wosai-ai-btn--danger");
+            remove.title = t("nodes.promptQueue.delete", "Delete");
             remove.addEventListener("click", () => {
-                const next = getItems();
+                const previous = getItems();
+                const next = [...previous];
                 next.splice(index, 1);
                 writeItems(next);
                 renderCards();
+                showToast(
+                    t("nodes.promptQueue.deletedOne", "Prompt deleted").replace("{index}", String(index + 1)),
+                    {
+                        type: "success",
+                        action: {
+                            label: t("nodes.promptQueue.undo", "Undo"),
+                            onClick: () => {
+                                writeItems(previous);
+                                renderCards();
+                            },
+                        },
+                    },
+                );
             });
             head.append(label, remove);
 
@@ -160,43 +227,120 @@ function createPromptQueueUI(node) {
         const normalized = String(text ?? "")
             .replace(/\r\n?/g, "\n")
             .trimEnd();
-        if (!normalized) return;
+        if (!normalized) return "empty";
         const next = getItems();
-        next.push(normalized);
+        if (next.length >= MAX_PROMPTS) {
+            limitReached();
+            return "limit";
+        }
+        next.push(normalized.slice(0, MAX_PROMPT_LENGTH));
         writeItems(next);
         renderCards();
+        return "added";
     };
 
-    const importSplitFiles = async (files) => {
+    const pushCapped = (all, items) => {
+        let truncated = false;
+        for (const item of items) {
+            if (!item) continue;
+            if (all.length >= MAX_PROMPTS) {
+                truncated = true;
+                break;
+            }
+            all.push(item.slice(0, MAX_PROMPT_LENGTH));
+        }
+        return truncated;
+    };
+
+    const importSplitFiles = async (files, baseRevision) => {
         const all = [];
+        let truncated = false;
         for (const file of files) {
             const content = await readTxt(file);
-            all.push(...splitPromptLines(content));
+            if (removed || revision !== baseRevision) return;
+            truncated = pushCapped(all, splitPromptLines(content)) || truncated;
+            if (truncated) break;
         }
-        if (!all.length) return;
-        writeItems(all);
-        renderCards();
+        if (!all.length) {
+            showToast(t("nodes.promptQueue.importEmpty", "No valid prompts found"), { type: "warning" });
+            return;
+        }
+        finishImport(all, getItems(), truncated, baseRevision);
     };
 
-    const importFolderFiles = async (files) => {
+    const importFolderFiles = async (files, baseRevision) => {
         const sorted = [...files].sort((a, b) =>
             (a.webkitRelativePath || a.name).localeCompare(b.webkitRelativePath || b.name),
         );
         const all = [];
+        let truncated = false;
         for (const file of sorted) {
             const content = await readTxt(file);
+            if (removed || revision !== baseRevision) return;
             const normalized = String(content ?? "")
                 .replace(/\r\n?/g, "\n")
                 .trim();
-            if (normalized) all.push(normalized);
+            truncated = pushCapped(all, [normalized]) || truncated;
+            if (truncated) break;
         }
-        if (!all.length) return;
-        writeItems(all);
-        renderCards();
+        if (!all.length) {
+            showToast(t("nodes.promptQueue.importEmpty", "No valid prompts found"), { type: "warning" });
+            return;
+        }
+        finishImport(all, getItems(), truncated, baseRevision);
     };
+
+    // ── 导入菜单：把三个导入入口收进一个弹出菜单，主工具栏只保留高频操作 ──
+    let menuEl = null;
+    let menuAbort = null;
+    const closeImportMenu = () => {
+        if (!menuEl) return;
+        menuEl.remove();
+        menuEl = null;
+        menuAbort?.abort();
+        menuAbort = null;
+        importBtn.setAttribute("aria-expanded", "false");
+    };
+    const openImportMenu = () => {
+        closeImportMenu();
+        const menu = document.createElement("div");
+        menu.className = "wosai-ai-menu";
+        menu.setAttribute("role", "menu");
+        menu.setAttribute("data-theme", document.documentElement.getAttribute("data-theme") || "dark");
+        menu.append(importSplitBtn, importSingleBtn, folderBtn);
+        document.body.appendChild(menu);
+        const r = importBtn.getBoundingClientRect();
+        const mw = menu.offsetWidth || 170;
+        const mh = menu.offsetHeight || 120;
+        const left = Math.max(8, Math.min(r.left, window.innerWidth - mw - 8));
+        const top = r.bottom + 6 + mh > window.innerHeight
+            ? Math.max(8, r.top - mh - 6)
+            : r.bottom + 6;
+        menu.style.left = `${left}px`;
+        menu.style.top = `${top}px`;
+        menuEl = menu;
+        importBtn.setAttribute("aria-expanded", "true");
+        const abort = new AbortController();
+        menuAbort = abort;
+        window.addEventListener("pointerdown", (event) => {
+            if (!menu.contains(event.target) && !importBtn.contains(event.target)) closeImportMenu();
+        }, { capture: true, signal: abort.signal });
+        window.addEventListener("keydown", (event) => {
+            if (event.key === "Escape") closeImportMenu();
+        }, { signal: abort.signal });
+        window.addEventListener("resize", closeImportMenu, { signal: abort.signal });
+    };
+    importBtn.addEventListener("click", () => {
+        if (menuEl) closeImportMenu();
+        else openImportMenu();
+    });
 
     addBtn.addEventListener("click", () => {
         const next = getItems();
+        if (next.length >= MAX_PROMPTS) {
+            limitReached();
+            return;
+        }
         next.push("");
         writeItems(next);
         renderCards();
@@ -204,41 +348,67 @@ function createPromptQueueUI(node) {
         textareas[textareas.length - 1]?.focus();
     });
     importSplitBtn.addEventListener("click", async () => {
+        closeImportMenu();
+        const baseRevision = revision;
         const files = await pickTxtFiles({ multiple: true });
         if (!files.length) return;
         try {
-            await importSplitFiles(files);
+            await importSplitFiles(files, baseRevision);
         } catch (error) {
             console.warn("[WOSAI_PromptQueue] import txt failed", error);
-            showToast(t("nodes.promptQueue.importFailed", "Failed to read TXT files"), { icon: "warning" });
+            showToast(t("nodes.promptQueue.importFailed", "Failed to read TXT files"), { type: "warning" });
         }
     });
     importSingleBtn.addEventListener("click", async () => {
+        closeImportMenu();
+        const baseRevision = revision;
         const files = await pickTxtFiles({ multiple: false });
         if (!files.length) return;
         try {
-            appendSingle(await readTxt(files[0]));
+            const text = await readTxt(files[0]);
+            if (removed || revision !== baseRevision) return;
+            const state = appendSingle(text);
+            if (state === "empty") {
+                showToast(t("nodes.promptQueue.importEmpty", "No valid prompts found"), { type: "warning" });
+            }
         } catch (error) {
             console.warn("[WOSAI_PromptQueue] append txt failed", error);
-            showToast(t("nodes.promptQueue.importFailed", "Failed to read TXT files"), { icon: "warning" });
+            showToast(t("nodes.promptQueue.importFailed", "Failed to read TXT files"), { type: "warning" });
         }
     });
     folderBtn.addEventListener("click", async () => {
+        closeImportMenu();
+        const baseRevision = revision;
         const files = await pickTxtFiles({ directory: true, multiple: true });
         if (!files.length) return;
         try {
-            await importFolderFiles(files);
+            await importFolderFiles(files, baseRevision);
         } catch (error) {
             console.warn("[WOSAI_PromptQueue] import folder failed", error);
-            showToast(t("nodes.promptQueue.importFailed", "Failed to read TXT files"), { icon: "warning" });
+            showToast(t("nodes.promptQueue.importFailed", "Failed to read TXT files"), { type: "warning" });
         }
     });
     clearBtn.addEventListener("click", () => {
+        const previous = getItems();
+        if (!previous.length) return;
         writeItems([]);
         renderCards();
+        showToast(
+            t("nodes.promptQueue.clearDone", "Prompts cleared").replace("{count}", String(previous.length)),
+            {
+                type: "success",
+                action: {
+                    label: t("nodes.promptQueue.undo", "Undo"),
+                    onClick: () => {
+                        writeItems(previous);
+                        renderCards();
+                    },
+                },
+            },
+        );
     });
 
-    drop.addEventListener("click", () => importSplitBtn.click());
+    drop.addEventListener("click", () => openImportMenu());
     drop.addEventListener("dragover", (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -253,40 +423,89 @@ function createPromptQueueUI(node) {
             String(file.name || "").toLowerCase().endsWith(".txt"),
         );
         if (!files.length) return;
-        if (files.length === 1) {
-            await importSplitFiles(files);
-        } else {
-            await importFolderFiles(files);
+        const baseRevision = revision;
+        try {
+            if (files.length === 1) {
+                await importSplitFiles(files, baseRevision);
+            } else {
+                await importFolderFiles(files, baseRevision);
+            }
+        } catch (error) {
+            console.warn("[WOSAI_PromptQueue] drop import failed", error);
+            showToast(t("nodes.promptQueue.importFailed", "Failed to read TXT files"), { type: "warning" });
         }
     });
 
+    const setQueueBusy = (busy) => {
+        queueBusy = busy;
+        for (const btn of [queueAllBtn, queueOneBtn, addBtn, clearBtn]) btn.disabled = busy;
+    };
     queueOneBtn.addEventListener("click", async () => {
+        if (queueBusy) return;
+        setQueueBusy(true);
         try {
             const prompt = await app.graphToPrompt();
             await api.queuePrompt(0, prompt);
+            if (!removed) {
+                showToast(
+                    t("nodes.promptQueue.queuedOne", "Queued prompt #{index}").replace(
+                        "{index}",
+                        String(currentIndex() + 1),
+                    ),
+                    { type: "success" },
+                );
+            }
         } catch (error) {
             console.warn("[WOSAI_PromptQueue] queue current failed", error);
-            showToast(t("nodes.promptQueue.queueFailed", "Queue failed"), { icon: "warning" });
+            if (!removed) showToast(t("nodes.promptQueue.queueFailed", "Queue failed"), { type: "warning" });
+        } finally {
+            if (!removed) setQueueBusy(false);
         }
     });
     queueAllBtn.addEventListener("click", async () => {
+        if (queueBusy) return;
         const indices = getItems()
             .map((text, index) => (String(text).trim() ? index : -1))
             .filter((index) => index >= 0);
         if (!indices.length) {
-            showToast(t("nodes.promptQueue.empty", "No prompts yet"), { icon: "warning" });
+            showToast(t("nodes.promptQueue.empty", "No prompts yet"), { type: "warning" });
             return;
         }
+        let done = 0;
+        setQueueBusy(true);
         try {
             const basePrompt = await app.graphToPrompt();
             for (const index of indices) {
+                if (removed) return;
                 const prompt = patchPromptNodeInputs(basePrompt, node.id, { index });
                 if (!prompt) continue;
                 await api.queuePrompt(0, prompt);
+                done += 1;
+                info.textContent = t("nodes.promptQueue.queueProgress", "Queuing {done}/{total}...")
+                    .replace("{done}", String(done))
+                    .replace("{total}", String(indices.length));
+            }
+            if (!removed) {
+                showToast(
+                    t("nodes.promptQueue.queuedAll", "Queued {count} prompts").replace("{count}", String(done)),
+                    { type: "success" },
+                );
             }
         } catch (error) {
             console.warn("[WOSAI_PromptQueue] queue all failed", error);
-            showToast(t("nodes.promptQueue.queueFailed", "Queue failed"), { icon: "warning" });
+            if (!removed) {
+                showToast(
+                    t("nodes.promptQueue.queueFailedPartial", "Queued {done}/{total} — check the queue and retry")
+                        .replace("{done}", String(done))
+                        .replace("{total}", String(indices.length)),
+                    { type: "error" },
+                );
+            }
+        } finally {
+            if (!removed) {
+                setQueueBusy(false);
+                updateInfo();
+            }
         }
     });
 
@@ -315,7 +534,14 @@ function createPromptQueueUI(node) {
         getMaxHeight: () => 520,
     });
     renderCards();
-    return { redraw: renderCards, root };
+    return {
+        redraw: renderCards,
+        root,
+        cleanup: () => {
+            removed = true;
+            closeImportMenu();
+        },
+    };
 }
 
 app.registerExtension({
@@ -335,6 +561,12 @@ app.registerExtension({
             const result = origConfigure?.apply(this, arguments);
             this._wosaiPromptQueueUI?.redraw?.();
             return result;
+        };
+        const origRemoved = nodeType.prototype.onRemoved;
+        nodeType.prototype.onRemoved = function () {
+            this._wosaiPromptQueueUI?.cleanup?.();
+            delete this._wosaiPromptQueueUI;
+            return origRemoved?.apply(this, arguments);
         };
     },
 });

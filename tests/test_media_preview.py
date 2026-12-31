@@ -271,6 +271,31 @@ class PathResolutionTests(MediaPreviewTestCase):
         )
         self.assertEqual(media_preview.resolve_source_path(StubVideo(source=path)), path)
 
+    def test_resolve_rejects_dict_and_annotated_traversal(self):
+        write_text = self.root / "secret.txt"
+        write_text.write_text("secret", encoding="utf-8")
+        self.assertIsNone(
+            media_preview.resolve_source_path(
+                {"filename": "../secret.txt", "type": "input"}
+            )
+        )
+        self.assertIsNone(media_preview.resolve_source_path("../secret.txt [input]"))
+        nested = self.write_png("nested/ok.png")
+        self.assertEqual(
+            media_preview.resolve_source_path(
+                {"filename": "ok.png", "subfolder": "nested", "type": "input"}
+            ),
+            nested.resolve(),
+        )
+        link = self.folders.dirs["input"] / "escape.png"
+        try:
+            os.symlink(write_text, link)
+        except (OSError, NotImplementedError):
+            return
+        self.assertIsNone(
+            media_preview.resolve_source_path({"filename": "escape.png", "type": "input"})
+        )
+
     def test_resolve_returns_none_for_missing_files(self):
         self.assertIsNone(media_preview.resolve_source_path("nope.png"))
         self.assertIsNone(media_preview.resolve_source_path(None))

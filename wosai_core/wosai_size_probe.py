@@ -36,8 +36,8 @@ def setup_routes():
         try:
             import folder_paths
             from PIL import Image
-        except Exception as e:
-            return web.json_response({"error": f"missing dependency: {e}"}, status=500)
+        except Exception:
+            return web.json_response({"error": "missing dependency"}, status=500)
 
         filename = request.rel_url.query.get("filename", "")
         subfolder = request.rel_url.query.get("subfolder", "")
@@ -52,6 +52,7 @@ def setup_routes():
             or len(subfolder) > 1024
             or any(ord(char) < 32 for char in f"{filename}{subfolder}")
             or "[" in filename
+            or "[" in subfolder
         ):
             return web.json_response({"error": "invalid path"}, status=400)
 

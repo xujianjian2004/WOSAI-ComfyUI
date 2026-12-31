@@ -131,6 +131,18 @@ async function registerNativeWosaiSettings() {
             },
         },
         {
+            id: STORAGE_KEYS.hideThirdPartyToolbox,
+            name: t("menus.hubBar.hideThirdParty", "Hide third-party commands"),
+            category: [root, canvasTools, t("menus.hubBar.hideThirdParty", "Hide third-party commands")],
+            type: "boolean",
+            defaultValue: localStorage.getItem(STORAGE_KEYS.hideThirdPartyToolbox) === "true",
+            onChange: (value) => {
+                const enabled = !!value;
+                localStorage.setItem(STORAGE_KEYS.hideThirdPartyToolbox, enabled ? "true" : "false");
+                window.__wosaiSetHideThirdPartyToolbox?.(enabled);
+            },
+        },
+        {
             id: "wosai-autoConnect",
             name: t("menus.hubBar.autoConnect"),
             category: [root, linkTools, t("menus.hubBar.autoConnect")],

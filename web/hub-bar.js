@@ -155,6 +155,23 @@ function _setMiniBarCompactMode(enabled) {
     _syncMiniBarCompactMode();
 }
 
+function _isHideThirdPartyToolbox() {
+    try {
+        return localStorage.getItem(STORAGE_KEYS.hideThirdPartyToolbox) === "true";
+    } catch (_) {
+        return false;
+    }
+}
+
+function _setHideThirdPartyToolbox(enabled) {
+    try {
+        localStorage.setItem(STORAGE_KEYS.hideThirdPartyToolbox, enabled ? "true" : "false");
+    } catch (_) {}
+    document.querySelectorAll('[data-testid="selection-toolbox"]').forEach((toolbox) => {
+        _captionThirdPartyToolboxButtons(toolbox);
+    });
+}
+
 function _miniBarToggle(toolbox) {
     let toggle = toolbox._wosaiMiniBarToggle;
     if (toggle?.isConnected) return toggle;
@@ -695,6 +712,23 @@ function _ensureSelectionToolboxCaptions() {
             white-space:nowrap;
             pointer-events:none;
         }
+        /* 第三方扩展注入的命令按钮（未 skin）：保证图注锚定在按钮自身且不被裁切 */
+        [data-testid="selection-toolbox"] button[data-wosai-mini-caption]:not([data-wosai-mini-skinned]):not([data-wosai-mini-captioned]) {
+            position:relative;
+            overflow:visible;
+        }
+        /* 第三方命令标签普遍很长（如「在 PS 中显示参数」）：图注限宽到按钮宽度并省略，
+           否则会压到相邻按钮的图注；完整文案保留在悬停提示（aria-label）里。 */
+        [data-testid="selection-toolbox"] button[data-wosai-mini-action="third-party"]::after,
+        [data-testid="selection-toolbox"] button[data-wosai-mini-caption]:not([data-wosai-mini-skinned]):not([data-wosai-mini-captioned])::after {
+            max-width:var(--ws-hk-mini-button-width);
+            overflow:hidden;
+            text-overflow:ellipsis;
+        }
+        /* 「隐藏第三方工具箱命令」开关：只隐藏，不改动第三方按钮自身结构 */
+        [data-testid="selection-toolbox"] button[data-wosai-third-party-hidden] {
+            display:none!important;
+        }
         /* The native Arrange split-button owns its icon geometry and click
            targets. Keep its layout intact; only align its visual treatment. */
         button[data-wosai-mini-captioned] {
@@ -931,7 +965,45 @@ function _applyNativeSelectionToolboxCaptions() {
         // ⚠️ 不能用 aria 文案硬匹配：真机 WOSAI 自己 skin 过的按钮 aria 也是"对齐"，
         //    必须用图标 class 精确识别，且跳过已 skinned 的按钮。
         _dedupeAlignButtons(toolbox);
+        _captionThirdPartyToolboxButtons(toolbox);
     });
+}
+
+/**
+ * 给第三方扩展注入选区工具箱的命令按钮补图注（例如痕迹 AI 的 PS 桥接命令）。
+ *
+ * 这些按钮既不是原生按钮，也不在 WOSAI 的已知命令表里（图标是 lucide 类而非
+ * pi-*），因此拿不到图注。这里只用按钮自带的 aria-label / tooltip 兜底补一份
+ * 纯图注：不改结构、不拦截点击、不硬编码文案，语言跟随第三方自己的多语言。
+ */
+function _captionThirdPartyToolboxButtons(toolbox) {
+    const hide = _isHideThirdPartyToolbox();
+    for (const button of toolbox.querySelectorAll("button,[role='button']")) {
+        if (!button.hasAttribute("data-wosai-third-party")) {
+            if (button.hasAttribute("data-wosai-mini-skinned")
+                || button.hasAttribute("data-wosai-mini-caption")
+                || button.hasAttribute("data-wosai-mini-captioned")
+                || button.hasAttribute("data-wosai-dedupe-align")
+                || button.hasAttribute("data-wosai-dedupe-group")) continue;
+            if ((button.textContent || "").trim()) continue;
+            if (!_nativeMiniButtonLabel(button)) continue;
+            button.setAttribute("data-wosai-third-party", "");
+        }
+        if (hide) {
+            button.setAttribute("data-wosai-third-party-hidden", "");
+            continue;
+        }
+        button.removeAttribute("data-wosai-third-party-hidden");
+        if (button.hasAttribute("data-wosai-mini-skinned")
+            || button.hasAttribute("data-wosai-mini-caption")) continue;
+        const label = _nativeMiniButtonLabel(button);
+        if (!label) continue;
+        // 复用按钮自带图标走 WOSAI 的 42×58 布局，图注基线与其他按钮一致；
+        // 拿不到图标时退回纯图注（CSS 伪元素，不改结构）。
+        const icon = button.querySelector("i,svg,span[class*='icon-']");
+        if (icon?.outerHTML) _skinMiniButton(button, "third-party", label, icon.outerHTML);
+        else button.setAttribute("data-wosai-mini-caption", label);
+    }
 }
 
 /**
@@ -1119,6 +1191,9 @@ function _disposeHubBarRuntime() {
     delete window.__wosaiSelectionToolboxInstantTipsInstalled;
     if (window.__wosaiSetMiniBarCompactMode === _setMiniBarCompactMode) {
         delete window.__wosaiSetMiniBarCompactMode;
+    }
+    if (window.__wosaiSetHideThirdPartyToolbox === _setHideThirdPartyToolbox) {
+        delete window.__wosaiSetHideThirdPartyToolbox;
     }
     hideTip();
 }
@@ -1367,6 +1442,7 @@ function _registerCoreCommands() {
 // Settings owns the persisted preference; this narrow bridge only updates the
 // native selection toolbox presentation without replacing its actions.
 window.__wosaiSetMiniBarCompactMode = _setMiniBarCompactMode;
+window.__wosaiSetHideThirdPartyToolbox = _setHideThirdPartyToolbox;
 document.documentElement?.toggleAttribute("data-wosai-mini-compact-mode", _isMiniBarCompactMode());
 
 function _registerExtraCommand(def) {

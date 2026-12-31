@@ -136,15 +136,20 @@ def _load() -> dict[str, Any]:
         raw = json.loads(_PRESETS_FILE.read_text(encoding="utf-8"))
         if isinstance(raw, dict):
             data = _sanitize(raw)
-            # Earlier placeholder-only library builds stored category and
-            # preset names but no bilingual prompt content. Selecting those
-            # entries synced empty cards into the node. Repair that specific
-            # unusable state from the bundled catalog and retain a backup.
-            if _has_prompt_content(data):
+            # Earlier placeholder-only builds stored names but no prompt
+            # content. Repair that state from the bundled catalog without
+            # overwriting an existing backup.
+            has_presets = any(
+                isinstance(preset, dict)
+                for category in data.get("categories", [])
+                if isinstance(category, dict)
+                for preset in category.get("presets", [])
+            )
+            if _has_prompt_content(data) or not has_presets:
                 return data
             recovered = _catalog_library()
             if _has_prompt_content(recovered):
-                _save(recovered)
+                _save(recovered, backup=False)
                 return recovered
             return data
     except (OSError, ValueError, TypeError):
@@ -196,7 +201,7 @@ async def _read_json_body(request) -> tuple[dict[str, Any] | None, web.Response 
         if len(raw) > _MAX_BODY or not request.content.at_eof():
             return None, web.json_response({"error": "payload too large"}, status=413)
         parsed = json.loads(raw.decode("utf-8"))
-    except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+    except (json.JSONDecodeError, UnicodeDecodeError, ValueError, RecursionError):
         return None, web.json_response({"error": "invalid json"}, status=400)
     if not isinstance(parsed, dict):
         return None, web.json_response({"error": "invalid payload"}, status=400)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import sys
 import tempfile
 import types
@@ -282,6 +283,100 @@ class HttpRouteIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 params={"name": "../outside.png"},
             )
             self.assertEqual(response.status, 404)
+
+    async def test_batch_images_local_source_allows_any_absolute_folder(self):
+        external = Path(self.tmp_dir.name) / "external" / "album"
+        (external / "sub").mkdir(parents=True)
+        (external / "photo_1.png").write_bytes(b"x")
+        (external / "sub" / "photo_2.jpg").write_bytes(b"x")
+        fake = types.SimpleNamespace(
+            get_input_directory=lambda: str(Path(self.tmp_dir.name) / "input"),
+            get_output_directory=lambda: str(Path(self.tmp_dir.name) / "output"),
+        )
+        with patch.dict(sys.modules, {"folder_paths": fake}):
+            response = await self.client.get(
+                "/wosai/batch_images/list",
+                params={"source": "local", "folder": str(external), "filter": "All"},
+            )
+            self.assertEqual(response.status, 200)
+            payload = await response.json()
+            self.assertEqual(payload["images"], ["photo_1.png", "sub/photo_2.jpg"])
+            self.assertEqual(payload["source"], "local")
+
+            # local 来源必须使用绝对路径，相对路径仍被拒绝
+            response = await self.client.get(
+                "/wosai/batch_images/list", params={"source": "local", "folder": "album"}
+            )
+            self.assertEqual(response.status, 400)
+
+            # 空 folder 返回可用盘符列表；绝对目录返回其子文件夹
+            response = await self.client.get(
+                "/wosai/batch_images/folders", params={"source": "local"}
+            )
+            self.assertEqual(response.status, 200)
+            roots = await response.json()
+            self.assertEqual(roots["source"], "local")
+            self.assertIsInstance(roots["folders"], list)
+            if os.name == "nt":
+                self.assertTrue(any(d.endswith(":/") for d in roots["folders"]))
+
+            response = await self.client.get(
+                "/wosai/batch_images/folders",
+                params={"source": "local", "folder": str(external)},
+            )
+            self.assertEqual(response.status, 200)
+            self.assertEqual((await response.json())["folders"], ["sub"])
+
+            # 缩略图在 local 来源下需要 folder 根目录，且仍拒绝越界名称
+            response = await self.client.get(
+                "/wosai/batch_images/thumb",
+                params={
+                    "source": "local",
+                    "folder": str(external),
+                    "name": "../escape.png",
+                },
+            )
+            self.assertEqual(response.status, 404)
+            response = await self.client.get(
+                "/wosai/batch_images/thumb",
+                params={"source": "local", "name": "photo_1.png"},
+            )
+            self.assertEqual(response.status, 400)
+
+    async def test_batch_images_resolve_folder_from_desktop(self):
+        desktop = Path(self.tmp_dir.name) / "desktop"
+        target = desktop / "相册"
+        (target / "sub").mkdir(parents=True)
+        with patch.object(batch_images, "desktop_directories", return_value=[str(desktop)]):
+            response = await self.client.get(
+                "/wosai/batch_images/resolve_folder", params={"name": "相册"}
+            )
+            self.assertEqual(response.status, 200)
+            payload = await response.json()
+            self.assertEqual(
+                os.path.normcase(payload["path"]),
+                os.path.normcase(os.path.realpath(target)),
+            )
+
+            response = await self.client.get(
+                "/wosai/batch_images/resolve_folder", params={"name": "sub"}
+            )
+            self.assertEqual(response.status, 200)
+            self.assertIsNone((await response.json())["path"])
+
+            response = await self.client.get(
+                "/wosai/batch_images/resolve_folder", params={"name": "../outside"}
+            )
+            self.assertEqual(response.status, 400)
+            response = await self.client.get(
+                "/wosai/batch_images/resolve_folder",
+                params={"name": "相册"},
+                headers={
+                    "Origin": "https://example.invalid",
+                    "Sec-Fetch-Site": "cross-site",
+                },
+            )
+            self.assertEqual(response.status, 403)
 
     async def test_device_info_refresh_uses_requested_cache_scope(self):
         payload = {"health": {"score": 100}}

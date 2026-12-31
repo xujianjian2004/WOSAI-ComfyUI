@@ -1457,6 +1457,7 @@ function patchNodeType(nodeType, nodeData) {
     const originalAfterGraphConfigured = nodeType.prototype.onAfterGraphConfigured;
     const attach = function () {
         queueMicrotask(() => {
+            if (this.__wosaiMediaRemoved) return;
             if (nodeData.name === POINTS_TYPE) createPointsEditor(this);
             if (nodeData.name === COMPARE_TYPE) createImageCompare(this);
             applyNodeInstanceTranslation(this);
@@ -1515,6 +1516,7 @@ function patchNodeType(nodeType, nodeData) {
         return result;
     };
     const removed = function () {
+        this.__wosaiMediaRemoved = true;
         cleanups.get(this)?.();
         cleanups.delete(this);
         return originalRemoved?.apply(this, arguments);

@@ -116,6 +116,25 @@ class PresetLibraryBodyTest(unittest.TestCase):
         self.assertIsNone(parsed)
         self.assertEqual(error.status, 400)
 
+    def test_intentionally_empty_library_is_not_replaced_by_catalog(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            file_path = directory / "preset_library.json"
+            file_path.write_text(
+                json.dumps({"version": 1, "categories": []}, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            with (
+                mock.patch.object(self.module, "_PRESETS_DIR", directory),
+                mock.patch.object(self.module, "_PRESETS_FILE", file_path),
+                mock.patch.object(self.module, "_BACKUP_FILE", directory / "backup.json"),
+            ):
+                loaded = self.module._load()
+            self.assertEqual(loaded, {"version": 1, "categories": []})
+            self.assertFalse((directory / "backup.json").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -75,6 +75,12 @@
   outline: none;
 }
 
+.wosai-ai-input.is-dragover,
+.wosai-ai-row.is-dragover .wosai-ai-input {
+  border-color: var(--ws-accent);
+  background: var(--ws-accent-dim);
+}
+
 .wosai-ai-btn--primary {
   color: var(--ws-text-on-accent);
   background: var(--ws-accent);
@@ -208,7 +214,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--ws-gap-2xs);
-  min-height: var(--ws-btn-h-xs);
+  min-height: var(--ws-ai-btn-height);
   padding: var(--ws-btn-padding-sm);
   white-space: nowrap;
   color: var(--ws-text);
@@ -227,6 +233,39 @@
   border-color: var(--ws-accent);
 }
 
+.wosai-ai-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.wosai-ai-menu {
+  position: fixed;
+  z-index: var(--ws-z-popover);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ws-gap-2xs);
+  min-width: var(--ws-ai-menu-min-width);
+  padding: var(--ws-gap-xs);
+  background: var(--ws-surface-raised);
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius);
+  box-shadow: var(--ws-shadow-panel);
+}
+
+.wosai-ai-menu-item {
+  width: 100%;
+  justify-content: flex-start;
+  white-space: normal;
+  text-align: left;
+  border-color: transparent;
+  background: transparent;
+}
+
+.wosai-ai-menu-item:hover {
+  background: var(--ws-accent-dim);
+  border-color: transparent;
+}
+
 .wosai-ai-btn--danger {
   color: var(--ws-danger);
   border-color: var(--ws-danger);
@@ -241,6 +280,28 @@
   color: var(--ws-text-secondary);
   font-size: var(--ws-text-sm);
   line-height: 1.4;
+}
+
+.wosai-ai-info[hidden] {
+  display: none;
+}
+
+.wosai-ai-status.is-warning {
+  color: var(--ws-warning);
+}
+
+.wosai-ai-status.is-error {
+  color: var(--ws-danger);
+}
+
+.wosai-ai-drop.is-busy {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.wosai-ai-drop:focus-visible {
+  outline: var(--ws-focus-ring-width) solid var(--ws-accent);
+  outline-offset: var(--ws-border-width-thin);
 }
 
 .wosai-ai-drop {
@@ -437,6 +498,7 @@
 }
 
 .wosai-ai-browse-row {
+  flex: 0 0 auto;
   width: 100%;
   padding: var(--ws-gap-xs) var(--ws-gap-sm);
   overflow: hidden;
@@ -523,6 +585,13 @@
   cursor: pointer;
 }
 
+/* 视觉尺寸保持不变，用伪元素把点击命中区扩大到 28px，缩放到小比例时也能点准 */
+.wosai-ai-del::after {
+  content: "";
+  position: absolute;
+  inset: calc(var(--ws-ai-hit-expand) * -1);
+}
+
 .wosai-ai-label {
   min-width: 0;
   max-width: 100%;
@@ -539,6 +608,39 @@
   color: var(--ws-text-muted);
   font-size: var(--ws-text-sm);
   text-align: center;
+}
+
+.wosai-ai-empty.is-loading > div:first-child {
+  color: var(--ws-text-secondary);
+  font-weight: 600;
+}
+
+.wosai-ai-thumb.is-loading {
+  background: linear-gradient(
+    110deg,
+    var(--ws-surface-raised) 30%,
+    var(--ws-accent-dim) 50%,
+    var(--ws-surface-raised) 70%
+  );
+  background-size: 200% 100%;
+  animation: wosai-ai-shimmer 1.2s linear infinite;
+}
+
+@keyframes wosai-ai-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.wosai-ai-thumb-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: var(--ws-text-muted);
+  font-size: var(--ws-text-lg);
+  font-weight: 600;
 }
 
 .wosai-ai-list {

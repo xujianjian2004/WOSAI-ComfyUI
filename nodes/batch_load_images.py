@@ -10,12 +10,14 @@ from collections import OrderedDict
 
 from wosai_core.batch_images import (
     FILTER_OPTIONS,
+    LOCAL_SOURCE,
     SORTS,
     SOURCES,
     choose_pictures,
     list_folder_pictures,
     output_name,
     parse_picked,
+    resolve_local_folder,
     safe_folder_path,
 )
 from wosai_core.config import CATEGORY_PREFIX
@@ -108,6 +110,137 @@ def _peek_offset(unique_id, reset_increment: bool) -> int:
         return _COUNTERS.get(key, 0)
 
 
+def _normalize_frame(frame, expected_size: tuple[int, int]):
+    """Fit a frame into the batch size without distortion, then center-pad it."""
+
+    from PIL import Image
+
+    target_width, target_height = expected_size
+    width, height = frame.size
+    if (width, height) == (target_width, target_height):
+        return frame
+    source = frame
+    if source.mode == "P" and "transparency" in source.info:
+        source = source.convert("RGBA")
+    scale = min(target_width / width, target_height / height)
+    new_size = (
+        max(1, min(target_width, round(width * scale))),
+        max(1, min(target_height, round(height * scale))),
+    )
+    resized = (
+        source
+        if new_size == (width, height)
+        else source.resize(new_size, Image.Resampling.LANCZOS)
+    )
+    canvas = Image.new(resized.mode, (target_width, target_height), 0)
+    canvas.paste(
+        resized,
+        ((target_width - new_size[0]) // 2, (target_height - new_size[1]) // 2),
+    )
+    return canvas
+
+
+def _exif_swaps_axes(image) -> bool:
+    """Mirror the orientation check made by ImageOps.exif_transpose."""
+
+    try:
+        orientation = image.getexif().get(0x0112, 1)
+    except Exception:
+        return False
+    return orientation in (5, 6, 7, 8)
+
+
+def _inspect_image(path: str, name: str) -> tuple[str, str, int, int, int] | None:
+    """Read image geometry/frame count without keeping decoded pixels."""
+
+    from PIL import ImageSequence
+
+    try:
+        img = _open_image(path)
+    except Exception:
+        return None
+    try:
+        format_name = getattr(img, "format", None)
+        width = height = None
+        usable = 0
+        for frame in ImageSequence.Iterator(img):
+            frame_width, frame_height = frame.size
+            if _exif_swaps_axes(frame):
+                frame_width, frame_height = frame_height, frame_width
+            if width is None:
+                width, height = frame_width, frame_height
+            if frame_width == width and frame_height == height:
+                usable += 1
+        if usable <= 0 or width is None or height is None:
+            return None
+        frames = usable if usable > 1 and format_name not in _EXCLUDED_FORMATS else 1
+        return (path, name, int(width), int(height), int(frames))
+    except (OSError, ValueError, RuntimeError, SyntaxError):
+        return None
+    finally:
+        close = getattr(img, "close", None)
+        if callable(close):
+            close()
+
+
+def _decode_image_into(
+    img,
+    target_mode: str,
+    expected_size: tuple[int, int],
+    max_frames: int,
+    batch,
+    masks,
+    offset: int,
+) -> int:
+    """Decode one image frame at a time directly into the output tensors."""
+
+    import numpy as np
+    import torch
+    from PIL import ImageOps, ImageSequence
+
+    file_width = file_height = None
+    written = 0
+    iterator = ImageSequence.Iterator(img)
+    while written < max_frames:
+        try:
+            frame = next(iterator)
+        except StopIteration:
+            break
+        frame = ImageOps.exif_transpose(frame)
+        if frame.mode == "I":
+            frame = frame.point(lambda p: p * (1 / 255))
+        see_through = frame.mode in ("RGBA", "LA", "PA") or (
+            frame.mode == "P" and "transparency" in frame.info
+        )
+        frame_width, frame_height = frame.size
+        if file_width is None:
+            file_width, file_height = frame_width, frame_height
+        elif (frame_width, frame_height) != (file_width, file_height):
+            continue
+        # 一个 IMAGE 端口只能承载规整张量：尺寸不同的帧等比缩放后居中填充到批次尺寸。
+        normalized = _normalize_frame(frame, expected_size)
+        pil_image = normalized.convert(target_mode)
+        pixels = np.asarray(pil_image, dtype=np.float32)
+        np.multiply(pixels, 1.0 / 255.0, out=pixels)
+        batch[offset + written].copy_(torch.from_numpy(pixels))
+        target_mask = masks[offset + written]
+        if see_through:
+            if target_mode == "RGBA":
+                alpha_image = pil_image.getchannel("A")
+            elif "A" in normalized.getbands():
+                alpha_image = normalized.getchannel("A")
+            else:
+                alpha_image = normalized.convert("RGBA").getchannel("A")
+            alpha = np.asarray(alpha_image, dtype=np.float32)
+            np.multiply(alpha, 1.0 / 255.0, out=alpha)
+            np.subtract(1.0, alpha, out=alpha)
+            target_mask.copy_(torch.from_numpy(alpha))
+        else:
+            target_mask.zero_()
+        written += 1
+    return written
+
+
 def _advance_offset(unique_id, reset_increment: bool) -> int:
     key = _counter_key(unique_id)
     with _COUNTER_LOCK:
@@ -146,15 +279,24 @@ def _resolve_candidates(
         return [], "empty", None, None
     if source not in SOURCES:
         raise ValueError(f"Invalid source: {source}")
-    root = _source_root(source)
-    if not root:
-        raise ValueError("Source directory is unavailable")
-    folder_base = safe_folder_path(root, folder_text)
-    if folder_base is None or not os.path.isdir(folder_base):
-        raise ValueError(f"Invalid folder path: {folder_path}")
+    if source == LOCAL_SOURCE:
+        # 本机来源：folder_path 即任意盘符的绝对目录，以它作为扫描根
+        root = resolve_local_folder(folder_text)
+        if root is None:
+            raise ValueError(f"Invalid folder path: {folder_path}")
+        folder_base = root
+        folder_rel = ""
+    else:
+        root = _source_root(source)
+        if not root:
+            raise ValueError("Source directory is unavailable")
+        folder_base = safe_folder_path(root, folder_text)
+        if folder_base is None or not os.path.isdir(folder_base):
+            raise ValueError(f"Invalid folder path: {folder_path}")
+        folder_rel = folder_text
     listed = list_folder_pictures(
         root,
-        folder_text,
+        folder_rel,
         image_filter=image_filter,
         include_subfolders=bool(scan_subfolders),
         sort=sort,
@@ -210,12 +352,9 @@ def _file_signature(name: str, origin: str, root: str | None) -> str:
 
 class WOSAI_BatchLoadImages:
     CATEGORY = CATEGORY_PREFIX + "图像"
-    DESCRIPTION = (
-        "Load uploaded images or scan an input/output folder with filters, "
-        "picked subsets, sorting, subfolders, RGBA/mask, and batch/single/increment modes"
-    )
-    RETURN_TYPES = ("IMAGE", "STRING", "MASK", "STRING")
-    RETURN_NAMES = ("images", "filenames", "masks", "metadata")
+    DESCRIPTION = "Load images from a list or folder; filter, sort and output batch/single/increment"
+    RETURN_TYPES = ("IMAGE", "STRING", "MASK", "STRING", "INT", "INT")
+    RETURN_NAMES = ("images", "filenames", "masks", "metadata", "width", "height")
     FUNCTION = "load_images"
     OUTPUT_NODE = False
 
@@ -343,7 +482,7 @@ class WOSAI_BatchLoadImages:
         try:
             index_value = int(index)
             max_value = int(max_images or 0)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return "index and max_images must be integers"
         if index_value < 0:
             return "index must be >= 0"
@@ -410,9 +549,7 @@ class WOSAI_BatchLoadImages:
         at_the_end="restart",
         unique_id="",
     ):
-        import numpy as np
         import torch
-        from PIL import ImageOps, ImageSequence
 
         candidates, origin, folder_base, root = _resolve_candidates(
             image_list,
@@ -441,88 +578,99 @@ class WOSAI_BatchLoadImages:
 
         target_mode = "RGBA" if keep_rgba else "RGB"
         custom_ext = str(custom_extension or "").strip().lstrip(".")
-        output_images = []
-        output_masks = []
+        specs = []
+        size_counts: dict[tuple[int, int], int] = {}
+        total_frames = 0
+        for name in names:
+            image_path = _resolve_image_path(name, origin, root)
+            if image_path is None:
+                continue
+            spec = _inspect_image(image_path, name)
+            if spec is None:
+                continue
+            size_counts[(spec[2], spec[3])] = size_counts.get((spec[2], spec[3]), 0) + 1
+            specs.append(spec)
+            total_frames += spec[4]
+        if not specs:
+            raise ValueError("No valid images found")
+
+        # 一个 IMAGE 端口只能承载规整张量：批次尺寸取选中图片中出现最多的尺寸
+        # （并列取面积较小者），避免个别超大图把整批撑大；其余图片等比缩放并居中填充
+        # （见 _normalize_frame）。
+        expected_size = min(
+            size_counts,
+            key=lambda size: (-size_counts[size], size[0] * size[1]),
+        )
+        unified = any((spec[2], spec[3]) != expected_size for spec in specs)
+        width, height = expected_size
+        channels = 4 if keep_rgba else 3
+        try:
+            batch = torch.empty(
+                (total_frames, height, width, channels), dtype=torch.float32
+            )
+            masks = torch.empty((total_frames, height, width), dtype=torch.float32)
+        except (MemoryError, RuntimeError) as error:
+            raise ValueError(
+                "Not enough memory to load the selected images in batch mode; "
+                "use single/increment or Queue All to load one image at a time"
+            ) from error
+
         output_filenames = []
         output_directories = []
         output_extensions = []
         output_relatives = []
         output_names = []
-        for name in names:
-            image_path = _resolve_image_path(name, origin, root)
-            if image_path is None:
-                continue
+        output_source_sizes = []
+        write_index = 0
+        for image_path, name, source_width, source_height, frame_count in specs:
             try:
                 img = _open_image(image_path)
             except Exception:
                 continue
+            start = write_index
             try:
-                width = height = None
-                frames = []
-                frame_masks = []
-                for frame in ImageSequence.Iterator(img):
-                    frame = ImageOps.exif_transpose(frame)
-                    if frame.mode == "I":
-                        frame = frame.point(lambda p: p * (1 / 255))
-                    see_through = frame.mode in ("RGBA", "LA", "PA") or (
-                        frame.mode == "P" and "transparency" in frame.info
-                    )
-                    pil_image = frame.convert(target_mode)
-                    if not frames:
-                        width, height = pil_image.size
-                    frame_width, frame_height = pil_image.size
-                    if frame_width != width or frame_height != height:
-                        continue
-                    array = np.array(pil_image).astype(np.float32) / 255.0
-                    frames.append(torch.from_numpy(array)[None,])
-                    if see_through:
-                        alpha = (
-                            np.array(frame.convert("RGBA"))[..., 3].astype(np.float32)
-                            / 255.0
-                        )
-                        mask_array = 1.0 - alpha
-                    else:
-                        mask_array = np.zeros((height, width), dtype=np.float32)
-                    frame_masks.append(torch.from_numpy(mask_array)[None,])
-                if not frames:
+                written = _decode_image_into(
+                    img,
+                    target_mode,
+                    expected_size,
+                    frame_count,
+                    batch,
+                    masks,
+                    start,
+                )
+                if written <= 0:
                     continue
-                if len(frames) > 1 and getattr(img, "format", None) not in _EXCLUDED_FORMATS:
-                    image_tensor = torch.cat(frames, dim=0)
-                    mask_tensor = torch.cat(frame_masks, dim=0)
-                else:
-                    image_tensor = frames[0]
-                    mask_tensor = frame_masks[0]
                 basename = os.path.basename(image_path)
                 stem, ext = os.path.splitext(basename)
                 if folder_base is not None:
                     relative = os.path.relpath(image_path, folder_base).replace("\\", "/")
                 else:
                     relative = str(name).replace("\\", "/")
-                output_images.append(image_tensor)
-                output_masks.append(mask_tensor)
                 output_filenames.append(basename if show_extension else stem)
                 output_directories.append(os.path.normpath(os.path.dirname(image_path)))
                 output_extensions.append(custom_ext or (ext[1:] if ext.startswith(".") else ext))
                 output_relatives.append(relative)
                 output_names.append(output_name(relative))
-            except (OSError, ValueError, RuntimeError):
+                output_source_sizes.append([int(source_width), int(source_height)])
+                write_index = start + written
+            except (OSError, ValueError, RuntimeError, SyntaxError):
                 continue
             finally:
                 close = getattr(img, "close", None)
                 if callable(close):
                     close()
 
-        if not output_images:
+        if write_index == 0:
             raise ValueError("No valid images found")
-        try:
-            batch = torch.cat(output_images, dim=0)
-            masks = torch.cat(output_masks, dim=0)
-        except RuntimeError as error:
-            raise ValueError("All selected images must share the same dimensions") from error
+        if write_index < total_frames:
+            batch = batch[:write_index]
+            masks = masks[:write_index]
         metadata = {
             "index": selected_index,
             "total": total,
             "count": len(output_filenames),
+            "size": [width, height],
+            "unified": unified,
             "items": [
                 {
                     "filename": filename,
@@ -530,21 +678,30 @@ class WOSAI_BatchLoadImages:
                     "extension": extension,
                     "relative_path": relative,
                     "output_name": output_name_value,
+                    "source_size": source_size,
                 }
-                for filename, directory, extension, relative, output_name_value in zip(
+                for filename, directory, extension, relative, output_name_value, source_size in zip(
                     output_filenames,
                     output_directories,
                     output_extensions,
                     output_relatives,
                     output_names,
+                    output_source_sizes,
                 )
             ],
         }
+        if unified:
+            print(
+                f"[WOSAI_BatchLoadImages] unified {len(specs)} image(s) "
+                f"to {width}x{height} for the batch"
+            )
         return (
             batch,
             "\n".join(output_filenames),
             masks,
             json.dumps(metadata, ensure_ascii=False),
+            int(width),
+            int(height),
         )
 
 

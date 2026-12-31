@@ -6,7 +6,6 @@ import json
 import unittest
 from unittest import mock
 
-from nodes.route_switch import WOSAI_LazyFallback, WOSAI_NumberSwitch
 from nodes.omni_slider import WOSAI_OmniSlider
 from nodes.selector import (
     DEFAULT_LABELS,
@@ -25,7 +24,6 @@ except ModuleNotFoundError:
 
 if torch is not None:
     from nodes.media_tools import (
-        WOSAI_FirstLastFrame,
         WOSAI_ImageCompare,
         WOSAI_PointsEditor,
         _parse_annotation,
@@ -86,21 +84,6 @@ class SelectorTests(unittest.TestCase):
         self.assertEqual(node.select(0), (False,))
 
 
-class RouteSwitchTests(unittest.TestCase):
-    def test_number_switch_uses_selected_generic_input(self):
-        node = WOSAI_NumberSwitch()
-        self.assertEqual(node.switch(1, value0="A", value1="B"), ("B",))
-        with self.assertRaises(ValueError):
-            node.switch(100, value0="A")
-
-    def test_lazy_fallback_requests_only_missing_fallback(self):
-        node = WOSAI_LazyFallback()
-        self.assertEqual(node.check_lazy_status(primary="value"), None)
-        self.assertEqual(node.check_lazy_status(primary=None, fallback=None), ["fallback"])
-        self.assertEqual(node.resolve(primary=0, fallback=9), (0,))
-        self.assertEqual(node.resolve(primary=None, fallback=9), (9,))
-
-
 class OmniSliderTests(unittest.TestCase):
     def test_output_socket_accepts_dynamic_integer_or_float_values(self):
         self.assertEqual(str(WOSAI_OmniSlider.RETURN_TYPES[0]), "*")
@@ -111,6 +94,14 @@ class OmniSliderTests(unittest.TestCase):
         self.assertEqual(integer, 5)
         self.assertIsInstance(floating, float)
         self.assertEqual(floating, 4.7)
+        self.assertEqual(
+            node.execute(ch1_cfg=json.dumps({"type": "INT", "value": float("inf")})),
+            (0.0,),
+        )
+        self.assertIsInstance(
+            WOSAI_OmniSlider.VALIDATE_INPUTS(ch1_cfg="[1, 2]"),
+            str,
+        )
 
 
 @unittest.skipIf(torch is None, "PyTorch is provided by the ComfyUI runtime")
@@ -145,13 +136,6 @@ class MediaToolTests(unittest.TestCase):
         )
         self.assertEqual(_safe_float(float("inf")), 0.0)
         self.assertEqual(_safe_int("7", default=3), 3)
-
-    def test_first_last_frame_preserves_device_and_dtype(self):
-        image = torch.arange(3 * 2 * 2, dtype=torch.float32).reshape(3, 2, 2, 1)
-        first, last = WOSAI_FirstLastFrame().extract(image)
-        self.assertTrue(torch.equal(first, image[:1]))
-        self.assertTrue(torch.equal(last, image[-1:]))
-        self.assertEqual(first.dtype, image.dtype)
 
     def test_points_editor_uses_custom_preview_channel(self):
         saved_images = [{
@@ -214,3 +198,6 @@ class ImageCompareOutputTests(unittest.TestCase):
             result = WOSAI_ImageCompare().compare(image_a=media)
             self.assertIsNone(result["result"][0])
             self.assertEqual(result["result"], (None,))
+        fallback = self._image(2)
+        result = WOSAI_ImageCompare().compare(image_a="left.png [input]", image_b=fallback)
+        self.assertIs(result["result"][0], fallback)

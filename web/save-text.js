@@ -121,7 +121,16 @@ function reserveIndicatorSpace(inputElement) {
 function getFavorites() {
     try {
         const data = localStorage.getItem(STORAGE_KEY);
-        return data ? JSON.parse(data) : [];
+        const parsed = data ? JSON.parse(data) : [];
+        if (!Array.isArray(parsed)) return [];
+        return parsed
+            .filter((item) => item && typeof item.text === "string")
+            .map((item) => ({
+                id: String(item.id ?? ""),
+                name: String(item.name ?? item.text.slice(0, 40)),
+                text: item.text,
+                createdAt: Number(item.createdAt) || 0,
+            }));
     } catch (e) {
         return [];
     }
@@ -155,6 +164,11 @@ export function injectTextFavoriteIndicator(node, textWidget) {
     if (!textWidget || textWidget._tfIndicator?.isConnected || textWidget._tfIndicatorPending) return;
     textWidget._tfIndicatorPending = true;
     const tryInject = () => {
+        textWidget._tfRetryTimer = null;
+        if (node.__wosaiTfRemoved) {
+            textWidget._tfIndicatorPending = false;
+            return;
+        }
         const mountContainer = findMountContainer(node, textWidget);
         if (!mountContainer) {
             if (!textWidget._tfRetryCount) textWidget._tfRetryCount = 0;
@@ -163,7 +177,7 @@ export function injectTextFavoriteIndicator(node, textWidget) {
             // delayed render without creating a permanent observer.
             if (textWidget._tfRetryCount < 30) {
                 textWidget._tfRetryCount++;
-                later(tryInject, 150);
+                textWidget._tfRetryTimer = later(tryInject, 150);
             } else {
                 textWidget._tfIndicatorPending = false;
             }
@@ -184,6 +198,7 @@ export function injectTextFavoriteIndicator(node, textWidget) {
             showFavoritesPopup(indicator, node, textWidget);
         });
         const cs = window.getComputedStyle(mountContainer);
+        const previousPosition = mountContainer.style.position;
         if (cs.position === "static") mountContainer.style.position = "relative";
         mountContainer.classList.add("ws-tf-input-anchor");
         const releaseInputSpace = reserveIndicatorSpace(findTextInputElement(textWidget, mountContainer));
@@ -191,17 +206,28 @@ export function injectTextFavoriteIndicator(node, textWidget) {
         textWidget._tfIndicator = indicator;
         const origOnRemoved = node.onRemoved;
         node.onRemoved = function () {
+            node.__wosaiTfRemoved = true;
+            if (textWidget._tfRetryTimer) {
+                clearTimeout(textWidget._tfRetryTimer);
+                _timers.delete(textWidget._tfRetryTimer);
+                textWidget._tfRetryTimer = null;
+            }
+            textWidget._tfIndicatorPending = false;
+            if (currentPopup && currentPopup._node === node) closePopup();
             if (indicator.parentNode) indicator.remove();
             releaseInputSpace?.();
             mountContainer.classList.remove("ws-tf-input-anchor");
+            if (!previousPosition) mountContainer.style.removeProperty("position");
+            else mountContainer.style.position = previousPosition;
             if (textWidget._tfIndicator === indicator) textWidget._tfIndicator = null;
             if (origOnRemoved) origOnRemoved.apply(this, arguments);
         };
     };
-    later(tryInject, 80);
+    textWidget._tfRetryTimer = later(tryInject, 80);
 }
 
 function showFavoritesPopup(anchorEl, node, textWidget = findTextWidget(node)) {
+    if (!anchorEl?.isConnected || !node || node.__wosaiTfRemoved) return;
     if (currentPopup) {
         closePopup();
         later(() => showFavoritesPopup(anchorEl, node, textWidget), 220);
@@ -209,6 +235,7 @@ function showFavoritesPopup(anchorEl, node, textWidget = findTextWidget(node)) {
     }
     if (!textWidget) return;
     const popup = document.createElement("div");
+    popup._node = node;
     popup.className = "ws-tf-popup wosai-panel--glass";
     popup.setAttribute("data-wosai-panel", "");
     const titleBar = document.createElement("div");
@@ -252,7 +279,7 @@ function showFavoritesPopup(anchorEl, node, textWidget = findTextWidget(node)) {
     const clickHandler = (e) => {
         if (!popup.contains(e.target) && e.target !== anchorEl && !anchorEl.contains(e.target)) closePopup();
     };
-    later(() => document.addEventListener("mousedown", clickHandler), 0);
+    document.addEventListener("mousedown", clickHandler);
     popup._cleanup = () => document.removeEventListener("mousedown", clickHandler);
     const escHandler = (e) => { if (e.key === "Escape") closePopup(); };
     document.addEventListener("keydown", escHandler);
@@ -295,7 +322,7 @@ function buildFavoritesList(listEl, node, anchorEl, textWidget) {
         renameBtn.className = "ws-tf-item-btn ws-tf-rename";
         renameBtn.title = _t("renameBtn");
         renameBtn.innerHTML = SVG.rename;
-        renameBtn.onclick = () => { startRename(nameEl, fav, index, () => buildFavoritesList(listEl, node, anchorEl, textWidget)); };
+        renameBtn.onclick = () => { startRename(nameEl, fav, index); };
         const deleteBtn = document.createElement("button");
         deleteBtn.className = "ws-tf-item-btn ws-tf-delete";
         deleteBtn.title = _t("deleteBtn");
@@ -365,7 +392,7 @@ function applyFavoriteToNode(node, textWidget, text) {
     node.setDirtyCanvas(true, true);
 }
 
-function startRename(nameEl, fav, index, onDone) {
+function startRename(nameEl, fav, index) {
     const currentName = fav.name;
     nameEl.style.display = "none";
     const input = document.createElement("input");
@@ -469,8 +496,9 @@ app.registerExtension({
         const nodes = app.graph?._nodes || app.graph?.nodes || [];
         nodes.forEach((node) => {
             node.widgets?.forEach((widget) => {
-                widget._tfIndicatorInjected = false;
+                widget._tfIndicator = null;
                 widget._tfIndicatorPending = false;
+                widget._tfRetryTimer = null;
                 widget._tfRetryCount = 0;
             });
         });

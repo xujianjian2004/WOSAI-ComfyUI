@@ -3,7 +3,7 @@ import { api } from "../../scripts/api.js";
 import { t, applyNodeDefTranslation, onLangChange } from "./shared/i18n.js";
 import { WOSAI_COPYRIGHT } from "./shared/constants.js";
 import { getWOSAIVar } from "./shared/shared-utils.js";
-import { secondRowShown, fixedHeight } from "./shared/size-select-layout.js";
+import { secondRowShown, fixedHeight, isEdgeMethod } from "./shared/size-select-layout.js";
 import { pinWidgetWidthToNode } from "./shared/dom-widget.js";
 
 async function loadResolutionData() {
@@ -29,8 +29,23 @@ const DEFAULT_RATIO = RESOLUTION_CONFIG.default_ratio;
 const HIDDEN_PORTS = new Set([
     "Manual_Mode", "Resolution", "Aspect_Ratio",
     "Custom_Width", "Custom_Height",
-    "scale_method", "scale_multiplier",
+    "scale_method", "scale_multiplier", "upscale_method",
 ]);
+
+// 缩放方式下拉（8 项）：把 7 种 scale_method 与 fit_edge 的两种适配边合并为一个下拉。
+//   只改显示层的本地化文案（menus.sizeSelect.*），内部值仍原样写回隐藏 widget
+//   （scale_method + fit_edge），工作流 JSON 保持英文、语言无关。
+const SS_SCALE_OPTIONS = [
+    { id: "Crop",         scale: "Crop",         edge: null,    labelKey: "optCrop",         descKey: "optCropDesc" },
+    { id: "FitLong",      scale: "Fit",          edge: "Long",  labelKey: "optFitLong",      descKey: "optFitLongDesc" },
+    { id: "FitShort",     scale: "Fit",          edge: "Short", labelKey: "optFitShort",     descKey: "optFitShortDesc" },
+    { id: "Scale",        scale: "Scale",        edge: null,    labelKey: "optScale",        descKey: "optScaleDesc" },
+    { id: "LongestSide",  scale: "LongestSide",  edge: null,    labelKey: "optLongestSide",  descKey: "optLongestSideDesc" },
+    { id: "ShortestSide", scale: "ShortestSide", edge: null,    labelKey: "optShortestSide", descKey: "optShortestSideDesc" },
+    { id: "FixedWidth",   scale: "FixedWidth",   edge: null,    labelKey: "optFixedWidth",   descKey: "optFixedWidthDesc" },
+    { id: "FixedHeight",  scale: "FixedHeight",  edge: null,    labelKey: "optFixedHeight",  descKey: "optFixedHeightDesc" },
+];
+const SS_MENU_GAP = 8;
 
 /* 语言切换时 ComfyUI 会用后端最新 nodeDef 按 name 逐一比对端口是否已存在。
    旧方案通过 applyNodePortTranslation 改写 port.name（"image"→"图像"），
@@ -107,12 +122,13 @@ const _RES_LABEL_MAP = {
 //   留着它必然把后面的尺寸 / 面积挤出节点框，而「宽 × 高」本身已自解释。
 //
 // 高度分档（实测，ComfyUI 经典模式 1:1 缩放下）：
-//   ComfyUI 把 DOM widget 拉伸占满「节点高 − 标题 − 端口行 − 两个组合控件 − 上下留白」
-//   之后的全部剩余空间，该固定占用恒为 174px；wrap 又是 height:100% 的弹性列，
-//   所以节点定高一旦高于内容自然高度，底部就多出一条空白（用户反馈「始终多余一行」）。
+//   ComfyUI 把 DOM widget 拉伸占满「节点高 − 标题 − 端口行 − 三个组合控件 − 上下留白」
+//   之后的全部剩余空间，该固定占用恒为 198px（插值算法作为常驻原生控件多占 1 行 24px）；
+//   wrap 又是 height:100% 的弹性列，所以节点定高一旦高于内容自然高度，底部就多出一条空白
+//   （用户反馈「始终多余一行」）。
 //   内容自然高度：预设 239（第二行收起）/ 271（显示）；自定义 163 / 195。
 //   第二行（缩放滑条 / 适配边）只有 Scale 与 Fit 用得上，Crop 下整行收起
-//   ⇒ 该状态高度随之降一档，各档 = 174 + 自然高 + 4px 余量。
+//   ⇒ 该状态高度随之降一档，各档 = 198 + 自然高 + 4px 余量。
 const _ssSecondRowShown = secondRowShown;
 const getFixedHeight = fixedHeight;
 
@@ -207,12 +223,13 @@ function buildUI(node) {
     const _ac = new AbortController();
 
     const _origOnRemoved = node.onRemoved;
-    node.onRemoved = () => {
+    node.onRemoved = function () {
         _cancelWidgetWait?.();
         _resizeObserver?.disconnect();
         _widgetObserver?.disconnect();
+        node._ss_closeCombo?.();
         _ac.abort();
-        _origOnRemoved?.();
+        _origOnRemoved?.apply(this, arguments);
     };
 
     if (node.widgets) {
@@ -243,6 +260,7 @@ function buildUI(node) {
         const sclW = node.widgets.find(w => w.name === "scale_multiplier");
         const fedW = node.widgets.find(w => w.name === "fit_edge");
         const almW = node.widgets.find(w => w.name === "align_multiple");
+        const upmW = node.widgets.find(w => w.name === "upscale_method");
 
         if (manW) manW.label = t('menus.sizeSelect.manualMode');
         if (resW) resW.label = t('menus.sizeSelect.resolution');
@@ -253,6 +271,7 @@ function buildUI(node) {
         if (sclW) sclW.label = t('menus.sizeSelect.scaleMultiplier');
         if (fedW) fedW.label = t('menus.sizeSelect.fitEdge');
         if (almW) almW.label = t('menus.sizeSelect.alignMultiple');
+        if (upmW) upmW.label = t('menus.sizeSelect.upscaleMethod');
         for (const _hw of [scmW, sclW, fedW]) {
             if (!_hw) continue;
             _hw.hidden = true;
@@ -297,7 +316,7 @@ function buildUI(node) {
         const _origSerialize = node.serialize?.bind(node);
         node.serialize = function () {
             const data = _origSerialize ? _origSerialize() : {};
-            const coreWidgets = [manW, scmW, sclW, resW, aspW, cusW, cusH, almW, fedW].filter(Boolean);
+            const coreWidgets = [manW, scmW, sclW, resW, aspW, cusW, cusH, almW, fedW, upmW].filter(Boolean);
             data.widgets_values = coreWidgets
                 .filter(w => w.options?.serialize !== false)
                 .map(w => w.value);
@@ -336,44 +355,174 @@ function buildUI(node) {
         contentDiv.className = "ss-content";
         wrap.appendChild(contentDiv);
 
-        // ── 5按钮控制行（预设｜自定义｜裁剪｜适配｜缩放） ──
+        // ── 控制行：预设｜自定义（缩放方式改为下方下拉，避免两个维度混在一排）──
         const controlRow = document.createElement("div");
         controlRow.className = "ss-control-row";
 
         const btnAuto = document.createElement("button");
         btnAuto.className = `ss-control-btn${!isManual ? " active" : ""}`;
         btnAuto.textContent = t('menus.sizeSelect.preset');
+        btnAuto.title = t('menus.sizeSelect.tipPreset');
+        btnAuto.setAttribute("aria-pressed", String(!isManual));
 
         const btnMan = document.createElement("button");
         btnMan.className = `ss-control-btn${isManual ? " active" : ""}`;
         btnMan.textContent = t('menus.sizeSelect.manual');
+        btnMan.title = t('menus.sizeSelect.tipManual');
+        btnMan.setAttribute("aria-pressed", String(isManual));
 
-        // 缩放方式三选一：Crop=裁到目标比例 / Fit=等比装入目标框 / Scale=按倍数缩放
-        const _ssMethod = () => (scmW?.value === "Scale" || scmW?.value === "Fit") ? scmW.value : "Crop";
+        // 缩放方式：Crop / Fit / Scale / LongestSide / ShortestSide / FixedWidth / FixedHeight
+        //   旧代码只认 Crop/Fit/Scale 三种，其余一律回落 Crop；这里保留真实值，
+        //   让按边长模式（LongestSide 等）能正确驱动预览与第二行显隐。
+        const _ssMethod = () => {
+            const v = scmW?.value;
+            if (v === "Crop" || v === "Fit" || v === "Scale") return v;
+            if (v === "LongestSide" || v === "ShortestSide" || v === "FixedWidth" || v === "FixedHeight") return v;
+            return "Crop";
+        };
 
-        const btnCrop = document.createElement("button");
-        btnCrop.className = "ss-control-btn" + (_ssMethod() === "Crop" ? " active" : "");
-        btnCrop.textContent = t('menus.sizeSelect.crop');
-        btnCrop.title = t('menus.sizeSelect.tipCrop');
-
-        const btnFit = document.createElement("button");
-        btnFit.className = "ss-control-btn" + (_ssMethod() === "Fit" ? " active" : "");
-        btnFit.textContent = t('menus.sizeSelect.fit');
-        btnFit.title = t('menus.sizeSelect.tipFit');
-
-        const btnScale = document.createElement("button");
-        btnScale.className = "ss-control-btn" + (_ssMethod() === "Scale" ? " active" : "");
-        btnScale.textContent = t('menus.sizeSelect.scale');
-        btnScale.title = t('menus.sizeSelect.tipScale');
+        // 下拉当前项：把 (scale_method, fit_edge) 反查成 8 项之一的 id
+        const _ssOptionId = () => {
+            const m = _ssMethod();
+            if (m === "Fit") return _ssFitEdge() === "Short" ? "FitShort" : "FitLong";
+            return m === "Crop" || m === "Scale" || isEdgeMethod(m) ? m : "Crop";
+        };
 
         node._ss_btnAuto = btnAuto;
         node._ss_btnMan = btnMan;
-        node._ss_btnCrop = btnCrop;
-        node._ss_btnFit = btnFit;
-        node._ss_btnScale = btnScale;
 
-        controlRow.append(btnAuto, btnMan, btnCrop, btnFit, btnScale);
+        controlRow.append(btnAuto, btnMan);
         contentDiv.appendChild(controlRow);
+
+        // ── 缩放方式下拉（仿原生 combo：◀ 缩放方式 裁剪 ▶ + 弹出菜单）──
+        //   8 项把 fit_edge 的长边/短边与 4 种按边长模式一并暴露，显示中文标签；
+        //   选中后只写隐藏 widget scmW/fedW，工作流内部值仍为英文枚举。
+        const methodRow = document.createElement("div");
+        methodRow.className = "ss-method-row";
+        const methodCombo = document.createElement("div");
+        methodCombo.className = "ss-combo";
+        methodCombo.setAttribute("role", "combobox");
+        methodCombo.setAttribute("aria-haspopup", "listbox");
+        methodCombo.setAttribute("aria-expanded", "false");
+
+        const comboLabel = document.createElement("span");
+        comboLabel.className = "ss-combo-label";
+        const comboValue = document.createElement("span");
+        comboValue.className = "ss-combo-value";
+        let comboMenu = null;
+        let comboAbort = null;
+
+        const _ssOptionMeta = (id) => SS_SCALE_OPTIONS.find(o => o.id === id) || SS_SCALE_OPTIONS[0];
+        const _ssCloseCombo = () => {
+            comboAbort?.abort();
+            comboAbort = null;
+            comboMenu?.remove();
+            comboMenu = null;
+            methodCombo.setAttribute("aria-expanded", "false");
+        };
+        node._ss_closeCombo = _ssCloseCombo;
+        const _ssSyncCombo = () => {
+            const opt = _ssOptionMeta(_ssOptionId());
+            comboLabel.textContent = t('menus.sizeSelect.scaleMethod');
+            comboValue.textContent = t('menus.sizeSelect.' + opt.labelKey);
+            methodCombo.title = t('menus.sizeSelect.' + opt.descKey);
+            methodCombo.setAttribute("aria-expanded", comboMenu ? "true" : "false");
+            comboPrev.title = t('menus.sizeSelect.previousOption');
+            comboPrev.setAttribute("aria-label", comboPrev.title);
+            comboNext.title = t('menus.sizeSelect.nextOption');
+            comboNext.setAttribute("aria-label", comboNext.title);
+        };
+        const _ssApplyOption = (id) => {
+            const opt = SS_SCALE_OPTIONS.find(o => o.id === id);
+            if (!opt) return;
+            if (scmW && scmW.value !== opt.scale) { scmW.value = opt.scale; scmW.callback?.(opt.scale); }
+            if (opt.edge && fedW && fedW.value !== opt.edge) { fedW.value = opt.edge; fedW.callback?.(opt.edge); }
+            _ssSyncMethodBtns();
+            syncPreview();
+            app.graph?.setDirtyCanvas(true, true);
+            app.graph?.change?.();
+        };
+        const _ssStepOption = (delta) => {
+            const cur = _ssOptionId();
+            const idx = SS_SCALE_OPTIONS.findIndex(o => o.id === cur);
+            const next = Math.min(SS_SCALE_OPTIONS.length - 1, Math.max(0, idx + delta));
+            if (next === idx) return;
+            _ssApplyOption(SS_SCALE_OPTIONS[next].id);
+        };
+        const mkComboArrow = (glyph, delta) => {
+            const arrow = document.createElement("button");
+            arrow.type = "button";
+            arrow.className = "ss-combo-arrow";
+            arrow.textContent = glyph;
+            arrow.addEventListener("click", (event) => {
+                event.stopPropagation();
+                _ssCloseCombo();
+                _ssStepOption(delta);
+            });
+            return arrow;
+        };
+        const comboPrev = mkComboArrow("◀", -1);
+        const comboNext = mkComboArrow("▶", 1);
+
+        const _ssOpenCombo = () => {
+            _ssCloseCombo();
+            comboMenu = document.createElement("div");
+            comboMenu.className = "ss-combo-menu";
+            comboMenu.setAttribute("role", "listbox");
+            comboMenu.addEventListener("wheel", (event) => event.stopPropagation(), { passive: true });
+            const curId = _ssOptionId();
+            for (const opt of SS_SCALE_OPTIONS) {
+                const item = document.createElement("button");
+                item.type = "button";
+                const active = opt.id === curId;
+                item.className = `ss-combo-option${active ? " is-active" : ""}`;
+                item.dataset.optionId = opt.id;
+                item.setAttribute("role", "option");
+                item.setAttribute("aria-selected", active ? "true" : "false");
+                const title = document.createElement("span");
+                title.className = "ss-combo-option-title";
+                title.textContent = t('menus.sizeSelect.' + opt.labelKey);
+                const desc = document.createElement("span");
+                desc.className = "ss-combo-option-desc";
+                desc.textContent = t('menus.sizeSelect.' + opt.descKey);
+                item.append(title, desc);
+                item.addEventListener("click", () => {
+                    _ssApplyOption(opt.id);
+                    _ssCloseCombo();
+                });
+                comboMenu.appendChild(item);
+            }
+            document.body.appendChild(comboMenu);
+            // 与触发控件左对齐并等宽，视觉上就是控件自身的下拉；按视口钳制，空间不足时上翻
+            const rect = methodCombo.getBoundingClientRect();
+            comboMenu.style.minWidth = `${rect.width}px`;
+            comboMenu.style.maxWidth = `${Math.max(160, window.innerWidth - SS_MENU_GAP * 2)}px`;
+            const width = Math.max(comboMenu.offsetWidth || 0, rect.width);
+            const height = comboMenu.offsetHeight || 0;
+            const left = Math.max(SS_MENU_GAP, Math.min(rect.left, window.innerWidth - width - SS_MENU_GAP));
+            const top = rect.bottom + SS_MENU_GAP + height > window.innerHeight
+                ? Math.max(SS_MENU_GAP, rect.top - height - SS_MENU_GAP)
+                : rect.bottom + SS_MENU_GAP;
+            comboMenu.style.left = `${left}px`;
+            comboMenu.style.top = `${top}px`;
+            comboAbort = new AbortController();
+            window.addEventListener("pointerdown", (event) => {
+                if (!comboMenu?.contains(event.target) && !methodCombo.contains(event.target)) _ssCloseCombo();
+            }, { capture: true, signal: comboAbort.signal });
+            window.addEventListener("keydown", (event) => {
+                if (event.key === "Escape") _ssCloseCombo();
+            }, { signal: comboAbort.signal });
+            window.addEventListener("resize", _ssCloseCombo, { signal: comboAbort.signal });
+            methodCombo.setAttribute("aria-expanded", "true");
+        };
+
+        methodCombo.addEventListener("click", () => {
+            if (comboMenu) _ssCloseCombo();
+            else _ssOpenCombo();
+        });
+        methodCombo.append(comboPrev, comboLabel, comboValue, comboNext);
+        methodRow.appendChild(methodCombo);
+        contentDiv.appendChild(methodRow);
 
         // 第二行：缩放倍数一体式轨道（复用 OmniSlider os-track 样式，无圆点）
         const sliderRow = document.createElement("div");
@@ -394,35 +543,46 @@ function buildUI(node) {
         node._ss_sliderRow = sliderRow;
         // 稍后追加到 wrap，位置在尺寸预览上方
 
-        // ── Fit 模式的长边 / 短边适配（复用滑条同一行，不新增行高）──
-        //   与「缩放倍数」互斥出现：Scale 显示滑条，Fit 显示这两个按钮，Crop 两者都不激活。
-        const fitEdgeGroup = document.createElement("div");
-        fitEdgeGroup.className = "ss-fit-edge-group";
+        // ── Fit 适配边取值（长边/短边已并入「缩放方式」下拉，不再单独出按钮）──
         const _ssFitEdge = () => (fedW?.value === "Short") ? "Short" : "Long";
-        const mkEdgeBtn = (key, edge) => {
-            const b = document.createElement("button");
-            b.className = "ss-control-btn" + (_ssFitEdge() === edge ? " active" : "");
-            b.dataset.edge = edge;
-            b.textContent = t('menus.sizeSelect.' + key);
-            b.title = t('menus.sizeSelect.' + (edge === "Short" ? 'tipFitShort' : 'tipFitLong'));
-            b.onclick = () => {
-                if (fedW) { fedW.value = edge; fedW.callback?.(edge); }
-                _ssSyncFitEdgeBtns();
-                syncPreview();
-                app.graph?.setDirtyCanvas(true, true);
-            };
-            return b;
+
+        // ── 按边长模式（LongestSide/ShortestSide/FixedWidth/FixedHeight）的目标边长输入框 ──
+        //   与滑条互斥出现：Edge 模式显示这个输入框，Scale 显示滑条，Crop/Fit 整行收起
+        //   （Fit 用哪一种边由「缩放方式」下拉的「适配·完整装入 / 适配·短边贴齐」决定）。
+        const edgeGroup = document.createElement("div");
+        edgeGroup.className = "ss-edge-group";
+        edgeGroup.style.display = "none";
+        const edgeInput = document.createElement("input");
+        edgeInput.type = "number";
+        edgeInput.min = "1";
+        edgeInput.step = "8";
+        edgeInput.className = "ss-edge-input";
+        const edgeLabel = document.createElement("span");
+        edgeLabel.className = "ss-edge-label";
+        edgeGroup.append(edgeLabel, edgeInput);
+        track.appendChild(edgeGroup);
+        node._ss_edgeGroup = edgeGroup;
+        node._ss_edgeInput = edgeInput;
+        node._ss_edgeLabel = edgeLabel;
+
+        // 目标边长输入框 → 回写到 Custom_Width / Custom_Height（与后端同口径）
+        const _applyEdgeInput = () => {
+            const raw = parseInt(edgeInput.value);
+            if (!isFinite(raw) || raw <= 0) return;
+            const step = gridStep(almW?.value);
+            const aligned = alignTo(raw, step);
+            edgeInput.value = aligned;
+            const m = _ssMethod();
+            if (m === "FixedHeight") {
+                updateWidgetValue(cusH, aligned);
+            } else {
+                updateWidgetValue(cusW, aligned);
+            }
+            syncPreview();
+            app.graph?.setDirtyCanvas(true, true);
         };
-        const btnEdgeLong  = mkEdgeBtn('fitLong', "Long");
-        const btnEdgeShort = mkEdgeBtn('fitShort', "Short");
-        function _ssSyncFitEdgeBtns() {
-            const cur = _ssFitEdge();
-            btnEdgeLong.classList.toggle("active", cur === "Long");
-            btnEdgeShort.classList.toggle("active", cur === "Short");
-            fitEdgeGroup.title = t('menus.sizeSelect.tipFitEdge');
-        }
-        fitEdgeGroup.append(btnEdgeLong, btnEdgeShort);
-        track.appendChild(fitEdgeGroup);
+        edgeInput.addEventListener("change", _applyEdgeInput);
+        edgeInput.addEventListener("input", () => { syncPreview({ flash: false }); });
 
         // ── 一体式轨道显示更新 ──
         const _ssMn = 0.1, _ssMx = 4.0, _ssSt = 0.1;
@@ -437,62 +597,56 @@ function buildUI(node) {
         };
         _ssUpdateTrack(initVal);
 
-        // ── 缩放方式按钮事件 ──
-        // ── 第二行：缩放滑条 / 适配边，只在用得上它的模式出现 ──
-        //   Scale → 显示滑条；Fit → 显示长边/短边按钮；Crop → 两者都用不上，整行收起。
-        //   一直挂着一个透明度 .4 的空药丸只会白占一块地方（用户反馈视觉效果不佳），
-        //   而且 Fit 模式下行是活的（按钮可点），却同样被 .4 压灰，看着像禁用。
+        // ── 第二行：缩放滑条 / 目标边长，只在用得上它的模式出现 ──
+        //   Scale → 显示缩放滑条；Edge 模式 → 显示目标边长输入框；
+        //   Crop / Fit → 都用不上，整行收起（Fit 的长/短边由「缩放方式」下拉决定）。
         //   节点高度是 getFixedHeight() 的分档定值：这一行收起时高度随之降一档
         //   （否则底部就多出一条空白），且因为高度本就远大于内容，降档不会撑出空洞。
         const _ssSetSliderLock = (val) => {
             if (!sliderRow) return;
             const isScale = val === "Scale";
-            const isFit = val === "Fit";
-            sliderRow.classList.toggle("ss-hidden", !isScale && !isFit);
-            // Crop 保持旧语义：整行不可点（滑条对它没有意义）；Fit 要留给适配边按钮
-            sliderRow.style.pointerEvents = (isScale || isFit) ? "" : "none";
+            const isEdge = isEdgeMethod(val);
+            sliderRow.classList.toggle("ss-hidden", !isScale && !isEdge);
+            // Edge 模式下清掉外层的胶囊外壳（圆角/阴影/裁剪），
+            // 否则目标边长输入框外面还会残留一圈大胶囊背景。
+            sliderRow.classList.toggle("ss-row-flat", isEdge);
+            // Crop / Fit 整行不可点：滑条对它们没有意义；Edge 留给目标边长输入框。
+            sliderRow.style.pointerEvents = (isScale || isEdge) ? "" : "none";
             sliderRow.title = isScale ? t('menus.sizeSelect.tipScaleMul')
-                : (isFit ? t('menus.sizeSelect.tipFitEdge') : t('menus.sizeSelect.scaleOnly'));
+                : (isEdge ? t('menus.sizeSelect.tipEdgeTarget') : t('menus.sizeSelect.scaleOnly'));
             track.style.cursor = isScale ? "ew-resize" : "default";
             fill.style.display = isScale ? "" : "none";
             labelArea.style.display = isScale ? "" : "none";
-            fitEdgeGroup.style.display = isFit ? "flex" : "none";
+            // Edge 模式下 track 自身背景要透明——否则输入框会浮在一颗药丸上面。
+            track.style.background = isEdge ? "transparent" : "";
+            edgeGroup.style.display = isEdge ? "flex" : "none";
+            if (isEdge) {
+                // 目标边长取 Custom_Width（FixedHeight 取 Custom_Height），与后端同口径
+                const edgeVal = val === "FixedHeight"
+                    ? parseInt(cusH?.value) || DEFAULT_CUSTOM_HEIGHT
+                    : parseInt(cusW?.value) || MIN_DIMENSION;
+                edgeInput.value = edgeVal;
+                edgeLabel.textContent = t('menus.sizeSelect.edgeTargetLabel', 'Edge');
+                edgeGroup.title = t('menus.sizeSelect.tipEdgeTarget');
+            }
         };
 
-        const _ssSyncMethodBtns = (val) => {
+        const _ssSyncMethodBtns = () => {
             const m = _ssMethod();
-            btnCrop.classList.toggle("active", m === "Crop");
-            btnFit.classList.toggle("active", m === "Fit");
-            btnScale.classList.toggle("active", m === "Scale");
+            _ssSyncCombo();
             _ssSetSliderLock(m);
             // 第二行的出现/收起直接改变内容自然高度 ⇒ 节点高度跟着换档，底部不留空行
             updateNodeHeight();
-            if (m === "Fit") _ssSyncFitEdgeBtns();
             const cur = parseFloat(sclW?.value) || 1.0;
             const prefix = m === "Scale" ? t('menus.sizeSelect.originalImage') : t('menus.sizeSelect.scalingFactor');
             if (labelArea) labelArea.textContent = prefix + "  ×" + cur.toFixed(1);
-        };
-        btnCrop.onclick = () => {
-            _ssSyncMethodBtns("Crop");
-            if (scmW) { scmW.value = "Crop"; scmW.callback?.("Crop"); }
-            app.graph?.setDirtyCanvas(true, true);
-        };
-        btnFit.onclick = () => {
-            _ssSyncMethodBtns("Fit");
-            if (scmW) { scmW.value = "Fit"; scmW.callback?.("Fit"); }
-            app.graph?.setDirtyCanvas(true, true);
-        };
-        btnScale.onclick = () => {
-            _ssSyncMethodBtns("Scale");
-            if (scmW) { scmW.value = "Scale"; scmW.callback?.("Scale"); }
-            app.graph?.setDirtyCanvas(true, true);
         };
 
         // 监听外部 widget 值变化（Nodes 2.0 下拉菜单等）
         if (scmW) {
             const _scmOrigCb = scmW.callback?.bind(scmW);
             scmW.callback = function(v) {
-                _ssSyncMethodBtns(v);
+                _ssSyncMethodBtns();
                 const dimAspect = v === "Scale";
                 const _aspEl = aspW?.element?.parentElement;
                 if (_aspEl) {
@@ -510,6 +664,14 @@ function buildUI(node) {
                 }
                 syncPreview();
                 return _scmOrigCb?.(v);
+            };
+        }
+        if (fedW) {
+            const _fedOrigCb = fedW.callback?.bind(fedW);
+            fedW.callback = function(v) {
+                _ssSyncMethodBtns();
+                syncPreview();
+                return _fedOrigCb?.(v);
             };
         }
         if (sclW) {
@@ -538,7 +700,7 @@ function buildUI(node) {
         };
         track.addEventListener("pointerdown", e => {
             if (e.button !== 0) return;
-            if (_ssMethod() === "Fit") return;   // Fit 模式这一行是适配边按钮，不是滑条
+            if (_ssMethod() !== "Scale") return;   // 非 Scale 模式这一行不是滑条（Edge 是输入框）
             e.preventDefault();
             _ssPressed = true;
             _ssPressX = e.clientX;
@@ -570,7 +732,7 @@ function buildUI(node) {
 
         // ── 滚轮调节 ──
         track.addEventListener("wheel", e => {
-            if (_ssMethod() === "Fit") return;   // Fit 模式滚轮不该改缩放倍数
+            if (_ssMethod() !== "Scale") return;   // 非 Scale 模式滚轮不该改缩放倍数
             e.preventDefault();
             const cur = parseFloat(sclW?.value) || 1.0;
             const delta = e.deltaY > 0 ? -_ssSt : _ssSt;
@@ -769,9 +931,9 @@ function buildUI(node) {
         };
         api.addEventListener("executed", _onUpstreamExecuted);
         const _origOnRemovedExec = node.onRemoved;
-        node.onRemoved = () => {
+        node.onRemoved = function () {
             api.removeEventListener("executed", _onUpstreamExecuted);
-            _origOnRemovedExec?.();
+            _origOnRemovedExec?.apply(this, arguments);
         };
         _ssTrackSourceImage(); // 首次挂载时补一次（覆盖从已保存工作流加载、连线早已存在的情况）
 
@@ -780,7 +942,7 @@ function buildUI(node) {
         copyright.textContent = WOSAI_COPYRIGHT;
 
         wrap.appendChild(sliderRow);
-        _ssSyncMethodBtns(scmW?.value);
+        _ssSyncMethodBtns();
         wrap.appendChild(preview);
         wrap.appendChild(copyright);
 
@@ -828,6 +990,19 @@ function buildUI(node) {
                 } else {
                     text = "-";
                 }
+            } else if (isEdgeMethod(method) && src) {
+                // 按指定边贴齐目标边长：与后端 calculate_size 的 _EDGE_MODES 分支同口径
+                const edgeTarget = method === "FixedHeight"
+                    ? (parseInt(edgeInput.value) || src[1])
+                    : (parseInt(edgeInput.value) || src[0]);
+                let scaleF;
+                if (method === "LongestSide") scaleF = edgeTarget / Math.max(src[0], src[1]);
+                else if (method === "ShortestSide") scaleF = edgeTarget / Math.min(src[0], src[1]);
+                else if (method === "FixedWidth") scaleF = edgeTarget / src[0];
+                else scaleF = edgeTarget / src[1];
+                w = scaleAlign(src[0] * scaleF, step);
+                h = scaleAlign(src[1] * scaleF, step);
+                text = `${w} × ${h}`;
             } else if (method === "Fit" && src) {
                 // 等比适配：不变形、不裁剪。与后端 _fit_scale 同口径，否则预览会骗人。
                 const s = _ssFitScale(src[0], src[1], tw, th, _ssFitEdge());
@@ -883,10 +1058,10 @@ function buildUI(node) {
             preview.classList.toggle("is-large", mp > AREA_HINT_MP && mp <= AREA_WARN_MP);
             preview.classList.toggle("is-extreme", mp > AREA_WARN_MP);
             previewMeta.title = mp > AREA_WARN_MP
-                ? t('menus.sizeSelect.tipAreaExtreme', 'Large area: high VRAM and slow sampling')
+                ? t('menus.sizeSelect.tipAreaExtreme', 'Very large area: high VRAM, slow sampling')
                 : (mp > AREA_HINT_MP
-                    ? t('menus.sizeSelect.tipAreaLarge', 'Area above 4 MP: watch your VRAM')
-                    : t('menus.sizeSelect.tipAreaGrid', 'Latent grid is derived from the align multiple'));
+                    ? t('menus.sizeSelect.tipAreaLarge', 'Above 4 MP: watch your VRAM')
+                    : t('menus.sizeSelect.tipAreaGrid', 'Latent size derived from the align multiple'));
         }
 
         function updateWidgetValue(widget, value) {
@@ -924,6 +1099,8 @@ function buildUI(node) {
 
             btnAuto.classList.toggle("active", !manual);
             btnMan.classList.toggle("active",   manual);
+            btnAuto.setAttribute("aria-pressed", String(!manual));
+            btnMan.setAttribute("aria-pressed", String(manual));
 
             wrap.classList.toggle("ss-mode-manual",  manual);
             wrap.classList.toggle("ss-mode-preset", !manual);
@@ -936,6 +1113,9 @@ function buildUI(node) {
             setWidgetVis(aspW, !manual);
             setWidgetVis(cusW,  manual);
             setWidgetVis(cusH,  manual);
+            // 插值算法（nearest-exact/bilinear/area/bicubic/lanczos）两种模式都可见：
+            //   只在接了 image 输入并缩放时生效，但作为原生 combo 常驻显示便于设置。
+            setWidgetVis(upmW, true);
 
             syncPreview();
             updateNodeHeight();
@@ -1144,7 +1324,7 @@ function buildUI(node) {
         });
         _resizeObserver.observe(wrap);
 
-        node._ss_widgets = { manW, resW, aspW, cusW, cusH, scmW, sclW, almW, fedW };
+        node._ss_widgets = { manW, resW, aspW, cusW, cusH, scmW, sclW, almW, fedW, upmW };
         node._ss_refreshLang = () => {
             if (manW) manW.label = t('menus.sizeSelect.manualMode');
             if (resW) resW.label = t('menus.sizeSelect.resolution');
@@ -1154,29 +1334,17 @@ function buildUI(node) {
             if (scmW) scmW.label = t('menus.sizeSelect.scaleMethod');
             if (sclW) sclW.label = t('menus.sizeSelect.scaleMultiplier');
             if (fedW) fedW.label = t('menus.sizeSelect.fitEdge');
-        if (almW) almW.label = t('menus.sizeSelect.alignMultiple');
-            if (node._ss_btnAuto) node._ss_btnAuto.textContent = t('menus.sizeSelect.preset');
-            if (node._ss_btnMan) node._ss_btnMan.textContent = t('menus.sizeSelect.manual');
-            if (node._ss_btnCrop) {
-                node._ss_btnCrop.textContent = t('menus.sizeSelect.crop');
-                node._ss_btnCrop.title = t('menus.sizeSelect.tipCrop');
+            if (almW) almW.label = t('menus.sizeSelect.alignMultiple');
+            if (upmW) upmW.label = t('menus.sizeSelect.upscaleMethod');
+            if (node._ss_btnAuto) {
+                node._ss_btnAuto.textContent = t('menus.sizeSelect.preset');
+                node._ss_btnAuto.title = t('menus.sizeSelect.tipPreset');
             }
-            if (node._ss_btnFit) {
-                node._ss_btnFit.textContent = t('menus.sizeSelect.fit');
-                node._ss_btnFit.title = t('menus.sizeSelect.tipFit');
+            if (node._ss_btnMan) {
+                node._ss_btnMan.textContent = t('menus.sizeSelect.manual');
+                node._ss_btnMan.title = t('menus.sizeSelect.tipManual');
             }
-            if (node._ss_btnScale) {
-                node._ss_btnScale.textContent = t('menus.sizeSelect.scale');
-                node._ss_btnScale.title = t('menus.sizeSelect.tipScale');
-            }
-            if (btnEdgeLong) {
-                btnEdgeLong.textContent = t('menus.sizeSelect.fitLong');
-                btnEdgeLong.title = t('menus.sizeSelect.tipFitLong');
-            }
-            if (btnEdgeShort) {
-                btnEdgeShort.textContent = t('menus.sizeSelect.fitShort');
-                btnEdgeShort.title = t('menus.sizeSelect.tipFitShort');
-            }
+            _ssSyncCombo();
             if (node._ss_labelArea) {
                 const _lPrefix = scmW?.value === "Scale" ? t('menus.sizeSelect.originalImage') : t('menus.sizeSelect.scalingFactor');
                 node._ss_labelArea.textContent = _lPrefix + "  ×" + (parseFloat(sclW?.value) || 1.0).toFixed(1);
@@ -1184,7 +1352,7 @@ function buildUI(node) {
             if (node._ss_sliderRow) {
                 const _lm = _ssMethod();
                 node._ss_sliderRow.title = _lm === "Scale" ? t('menus.sizeSelect.tipScaleMul')
-                    : (_lm === "Fit" ? t('menus.sizeSelect.tipFitEdge') : t('menus.sizeSelect.scaleOnly'));
+                    : (isEdgeMethod(_lm) ? t('menus.sizeSelect.tipEdgeTarget') : t('menus.sizeSelect.scaleOnly'));
             }
             if (node._ss_resBtns) Object.entries(node._ss_resBtns).forEach(([lv, b]) => { b.innerHTML = t('menus.sizeSelect.' + (_RES_LABEL_MAP[lv] || lv)); });
             if (node._ss_swapBtn) node._ss_swapBtn.textContent = t('menus.sizeSelect.swap');
@@ -1224,7 +1392,7 @@ app.registerExtension({
             const link = document.createElement("link");
             link.id = "wosai-os-size-css";
             link.rel = "stylesheet";
-            link.href = new URL("./styles/os-size.css?v=4", import.meta.url).href;
+            link.href = new URL("./styles/os-size.css?v=10", import.meta.url).href;
             document.head.appendChild(link);
             _injectedCss = link;
         }

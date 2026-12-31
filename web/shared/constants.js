@@ -16,6 +16,8 @@ export const STORAGE_KEYS = {
     /** 启动器显隐状态 */
     showLauncher: "WOSAI.ColorBar.ShowLauncher",
     miniBarCompact: "wosai-mini-bar-compact",
+    /** 隐藏第三方扩展注入选区工具箱的命令按钮 */
+    hideThirdPartyToolbox: "wosai-hide-third-party-toolbox",
     /** 忽略组快捷键 */
     igShortcut: "wosai_ig_shortcut",
 };

@@ -31,11 +31,105 @@
   margin: 0 !important;
 }
 
-/* ── 5按钮控制行（预设｜自定义｜裁剪｜适配｜缩放） ── */
+/* ── 控制行（预设｜自定义）；缩放方式改为下方下拉 ── */
 .ss-control-row {
   display: flex;
   gap: var(--ws-ss-control-gap);
   margin-bottom: var(--ws-gap);
+}
+
+/* ── 缩放方式下拉（仿原生 combo：◀ 标签 值 ▶ + 弹出菜单） ── */
+.ss-method-row {
+  display: flex;
+  margin-bottom: var(--ws-gap);
+}
+.ss-combo {
+  display: flex;
+  align-items: center;
+  gap: var(--ws-ss-control-gap);
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--ws-ss-pill-height);
+  padding: 0 var(--ws-ss-control-gap);
+  border-radius: var(--ws-ss-pill-radius);
+  background: var(--ws-surface-2);
+  box-shadow: var(--ws-os-ring-default);
+  color: var(--ws-text);
+  font-size: var(--ws-text-sm);
+  cursor: pointer;
+}
+.ss-combo:hover {
+  box-shadow: var(--ws-os-shadow-active);
+}
+.ss-combo-arrow {
+  flex: 0 0 auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ws-text-secondary);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+.ss-combo-arrow:hover {
+  color: var(--ws-accent);
+}
+.ss-combo-label {
+  flex: 0 0 auto;
+  color: var(--ws-text-secondary);
+  white-space: nowrap;
+}
+.ss-combo-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ws-text);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ss-combo-menu {
+  position: fixed;
+  z-index: var(--ws-z-popover);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ws-gap-2xs);
+  min-width: var(--ws-ai-menu-min-width);
+  max-height: var(--ws-ai-list-max-h);
+  padding: var(--ws-gap-2xs);
+  overflow-y: auto;
+  color: var(--ws-text);
+  font-family: var(--ws-font-family);
+  font-size: var(--ws-text-base);
+  background: var(--ws-surface-raised);
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius);
+  box-shadow: var(--ws-shadow-panel);
+}
+.ss-combo-option {
+  display: block;
+  width: 100%;
+  padding: var(--ws-gap-xs) var(--ws-gap-sm);
+  color: var(--ws-text);
+  font: inherit;
+  line-height: 1.5;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-radius: var(--ws-radius-sm);
+  cursor: pointer;
+}
+.ss-combo-option:hover {
+  background: var(--ws-accent-dim);
+}
+.ss-combo-option.is-active {
+  color: var(--ws-accent);
+  background: var(--ws-accent-dim);
+}
+.ss-combo-option-desc {
+  color: var(--ws-text-secondary);
+  font-size: var(--ws-text-sm);
+  font-weight: 400;
 }
 
 .ss-control-btn {
@@ -294,20 +388,35 @@
   color: var(--ws-danger);
 }
 
-/* Fit 模式的「长边 / 短边适配」：与缩放滑条**共用同一行**（互斥出现），
-   行高与药丸外形都由 .ss-scale-track 提供，这里只管两枚按钮的内部分割。
-   单独起一行会让节点在 Fit 模式下比 Crop 高一截——同一行才是等比的关系。 */
-.ss-fit-edge-group {
+/* 按边长模式（LongestSide/ShortestSide/FixedWidth/FixedHeight）的目标边长输入框：
+   与缩放滑条共用同一行（互斥出现），行高与药丸外形由 .ss-scale-track 提供。
+   Fit 的长/短边已并入「缩放方式」下拉，不再有单独的适配边按钮。 */
+.ss-edge-group {
   display: none;
   flex: 1;
   min-width: 0;
+  align-items: center;
   gap: var(--ws-ss-control-gap);
+  padding: 0 var(--ws-ss-control-gap);
+  border-radius: var(--ws-ss-pill-radius);
+  background: var(--ws-surface-2);
+  box-shadow: var(--ws-os-ring-default);
 }
-.ss-fit-edge-group .ss-control-btn {
-  border: none;
+.ss-edge-label {
+  flex: 0 0 auto;
+  font-size: var(--ws-text-xs);
+  color: var(--ws-text-secondary);
+  white-space: nowrap;
+}
+.ss-edge-input {
+  flex: 1 1 auto;
+  min-width: 0;
   background: transparent;
-  height: var(--ws-ss-pill-height);
-  padding: 0;
+  border: none;
+  outline: none;
+  color: var(--ws-text);
+  font: inherit;
+  text-align: right;
 }
 
 .ss-scale-slider-row {
@@ -324,8 +433,25 @@
   box-shadow: var(--ws-os-shadow-active);
 }
 
+/* Edge 模式下整行不再是一颗胶囊：
+   目标边长输入框自带药丸外形，外层必须清掉圆角、阴影与裁剪，
+   否则外壳还会画出一个大胶囊轮廓。 */
+.ss-scale-slider-row.ss-row-flat {
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+  background: transparent;
+}
+.ss-scale-slider-row.ss-row-flat:hover {
+  box-shadow: none;
+}
+
 .ss-scale-track {
   flex: 1;
+  /* flex 项默认 min-width:auto 在 overflow 非 hidden 时会取内容的 min-content
+     （数字输入框默认 intrinsic 宽度很大），导致 Edge 模式下 track / 目标边长胶囊
+     撑破面板、向右超出节点边界。必须显式 min-width:0 让它跟随容器收缩。 */
+  min-width: 0;
   height: var(--ws-ss-pill-height);
   border-radius: var(--ws-ss-pill-radius);
   background: var(--ws-surface-2);
@@ -333,7 +459,10 @@
   cursor: ew-resize;
   display: flex;
   align-items: stretch;
-  overflow: hidden;
+  /* 不要 overflow:hidden：Edge 模式下目标边长输入框要自带药丸外形，
+     否则会被 track 的圆角裁掉。
+     Scale 模式下 fill 由自身定位决定，不会溢出。 */
+  overflow: visible;
 }
 
 /* Fill bar */

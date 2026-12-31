@@ -28,25 +28,32 @@ let _initPromise = null;
 // itemKey 结果缓存：同一对象引用复用已计算的稳定键，避免重复拼接/JSON.stringify
 const _keyCache = new WeakMap();
 
+function readStoredList(key) {
+    try {
+        const parsed = JSON.parse(localStorage.getItem(key));
+        return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+        return [];
+    }
+}
+
 function loadLocal() {
-    try { store.recent = JSON.parse(localStorage.getItem(LS_RECENT)) || []; }
-    catch (e) { store.recent = []; }
+    store.recent = readStoredList(LS_RECENT);
 
     // 读取三个独立列表
-    try { store.customSolid = JSON.parse(localStorage.getItem(LS_CUSTOM_SOLID)) || []; }
-    catch (e) { store.customSolid = []; }
-    try { store.customGrad2 = JSON.parse(localStorage.getItem(LS_CUSTOM_GRAD2)) || []; }
-    catch (e) { store.customGrad2 = []; }
-    try { store.customGrad3 = JSON.parse(localStorage.getItem(LS_CUSTOM_GRAD3)) || []; }
-    catch (e) { store.customGrad3 = []; }
+    store.customSolid = readStoredList(LS_CUSTOM_SOLID);
+    store.customGrad2 = readStoredList(LS_CUSTOM_GRAD2);
+    store.customGrad3 = readStoredList(LS_CUSTOM_GRAD3);
 
     // 旧版迁移：将旧 store.custom 中的条目按类型分配到新列表（仅首次）
     if (store.customSolid.length === 0 && store.customGrad2.length === 0 && store.customGrad3.length === 0) {
         try {
             const legacyRaw = localStorage.getItem(LS_CUSTOM);
             if (legacyRaw !== null) {
-                const legacy = JSON.parse(legacyRaw) || [];
+                const parsed = JSON.parse(legacyRaw);
+                const legacy = Array.isArray(parsed) ? parsed : [];
                 for (const p of legacy) {
+                    if (!p || typeof p !== 'object') continue;
                     if (p.type === 'solid')      { if (store.customSolid.length < 16) store.customSolid.push(p); }
                     else if (p.type === 'grad3') { if (store.customGrad3.length < 16) store.customGrad3.push(p); }
                     else if (p.type === 'grad2') { if (store.customGrad2.length < 16) store.customGrad2.push(p); }

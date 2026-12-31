@@ -6,17 +6,19 @@ export const NODE_PRESET_LIMIT = 9;
 let apiModulePromise = null;
 
 async function requestLibrary(options = {}) {
+  let module;
   try {
     if (!apiModulePromise) apiModulePromise = import("../../../../scripts/api.js");
-    const { api } = await apiModulePromise;
-    if (api && typeof api.fetchApi === "function") {
-      return await api.fetchApi(LIBRARY_ENDPOINT, options);
-    }
+    module = await apiModulePromise;
   } catch {
-    // Unit tests (and non-ComfyUI hosts) have no scripts/api.js shim.
     apiModulePromise = null;
+    throw new Error("ComfyUI API unavailable");
   }
-  return fetch(LIBRARY_ENDPOINT, options);
+  const api = module?.api;
+  if (!api || typeof api.fetchApi !== "function") {
+    throw new Error("ComfyUI API unavailable");
+  }
+  return api.fetchApi(LIBRARY_ENDPOINT, options);
 }
 
 export async function loadPresetLibrary() {

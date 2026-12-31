@@ -29,6 +29,8 @@ let _currentLang = DEFAULT_LANG;
 let _dict = {};
 let _loaded = false;
 let _loadingPromise = null;
+let _loadGeneration = 0;
+let _langRequest = 0;
 const _langChangeCbs = [];
 
 // 双语展示名缓存：同时加载 zh / en 两份 nodeDefs.json，供搜索别名注入使用。
@@ -159,24 +161,27 @@ async function loadLayer (lang, layer) {
 
 async function _doInit (overrideLang) {
     if (_loaded) return;
-    const lang = overrideLang || detectLang();
-    _currentLang = SUPPORTED_LANGS.includes(lang) ? lang : DEFAULT_LANG;
+    const generation = ++_loadGeneration;
+    const lang = normalizeLang(overrideLang || detectLang());
+    _currentLang = lang;
 
     // 增量构建新字典，加载完成后再原子替换 _dict。
-    // 这样语言切换（setLang）期间 t() 仍返回“上一语言”的译文，而非空字典，
-    // 避免 _dict 被清空瞬间调用方拿到原始 key（如 common.menu.save）造成界面闪烁。
+    // 旧请求在任一 await 后发现代际已变即退出，避免慢响应覆盖新语言。
     const newDict = {};
     for (const layer of LAYERS) {
-        const data = await loadLayer(_currentLang, layer);
+        const data = await loadLayer(lang, layer);
+        if (generation !== _loadGeneration) return;
         Object.assign(newDict, flatten(data, layer));
     }
+    if (generation !== _loadGeneration) return;
     _dict = newDict;
-    try { localStorage.setItem(STORAGE_KEYS.lang, _currentLang); } catch (_) {}
+    try { localStorage.setItem(STORAGE_KEYS.lang, lang); } catch (_) {}
     // 预加载双语展示名（与当前语言无关），供搜索别名注入使用
     await _loadBilingualNodeDefs();
+    if (generation !== _loadGeneration) return;
     _loaded = true;
     try { _refreshNodeDefs(); } catch (_) {}
-    _loadingPromise = null;
+    if (generation === _loadGeneration) _loadingPromise = null;
 }
 
 /**
@@ -519,13 +524,15 @@ function _syncLangToComfySettings (lang) {
 export async function setLang (lang) {
     const next = normalizeLang(lang);
     if (next === _currentLang && _loaded) return next;
+    const request = ++_langRequest;
     _currentLang = next;
     if (typeof localStorage !== "undefined") {
-        localStorage.setItem(STORAGE_KEYS.lang, _currentLang);
+        localStorage.setItem(STORAGE_KEYS.lang, next);
     }
     _loaded = false;
     _loadingPromise = null;
-    await initI18N(_currentLang);
+    await initI18N(next);
+    if (request !== _langRequest) return _currentLang;
     // 同步回 ComfyUI 设置，保持双向一致。
     // 仅当来源语言本身受 WOSAI 支持时才回写：否则 ja/ko 等不受支持语言
     // 会被归一为 zh 并覆盖用户的 ComfyUI 原生语言设置。
@@ -533,8 +540,6 @@ export async function setLang (lang) {
     // 更新 LiteGraph 节点定义翻译（后端 Python 节点，走 nodeDefs.* 命名空间）
     try { _refreshNodeDefs(); } catch (_) {}
     // 更新纯前端 LiteGraph 节点类的静态 title / 属性面板标题（如 TitleNote）
-    // 二者均需兜底 try/catch：任何一处刷新失败都不应阻断下面的语言切换事件广播，
-    // 否则依赖 onLangChange 的其它 UI（hub-bar/color-bar/settings 等）也会跟着失效。
     try { _refreshLocalizedNodeClasses(); } catch (_) {}
     // 广播语言切换事件，UI 组件可监听后重新渲染文本
     if (typeof window !== "undefined") {

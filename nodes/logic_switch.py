@@ -51,19 +51,34 @@ class WOSAI_LogicSwitch:
       is used if the 'condition' input is not provided.
     """
 
-    DESCRIPTION = "Switch between two inputs by boolean condition (fallback to default when condition is unconnected)"
+    DESCRIPTION = "Switch between two inputs by condition; falls back to default"
 
     @classmethod
     def INPUT_TYPES(cls):
         return {
             # Add widget to control default behavior when condition is missing
             "required": {
-                "Default_Input": ("BOOLEAN", {"default": False}),  # Changed default to False
+                "Default_Input": (
+                    "BOOLEAN",
+                    {
+                        "default": False,
+                        "tooltip": "条件未连接时的默认分支：True 走 true_input，False 走 false_input | Default branch when condition is unconnected",
+                    },
+                ),
             },
             "optional": {
-                "condition": (anytype, {}),  # Optional condition
-                "true_input": (anytype, {}),  # Input if condition is True
-                "false_input": (anytype, {}),  # Input if condition is False
+                "condition": (
+                    anytype,
+                    {"tooltip": "布尔条件：True 选 true_input，False 选 false_input | Boolean condition: True→true_input, False→false_input"},
+                ),
+                "true_input": (
+                    anytype,
+                    {"tooltip": "条件为真时输出 | Output when condition is True"},
+                ),
+                "false_input": (
+                    anytype,
+                    {"tooltip": "条件为假时输出 | Output when condition is False"},
+                ),
             },
         }
 

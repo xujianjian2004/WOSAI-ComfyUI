@@ -3,8 +3,6 @@
  * Kept free of DOM / ComfyUI imports so node --test can cover them directly.
  */
 
-export const VIDEO_UPLOAD_SUBFOLDER = "wosai_video_uploads";
-
 export function parseImageList(value) {
     const text = Array.isArray(value) ? value.join("\n") : String(value ?? "");
     return text
@@ -64,10 +62,4 @@ export function patchPromptNodeInputs(basePrompt, nodeId, inputsPatch) {
     apiNode.inputs = apiNode.inputs || {};
     Object.assign(apiNode.inputs, inputsPatch || {});
     return prompt;
-}
-
-export function clampInteger(value, min, max) {
-    const numeric = Math.floor(Number(value));
-    if (!Number.isFinite(numeric)) return min;
-    return Math.max(min, Math.min(max, numeric));
 }

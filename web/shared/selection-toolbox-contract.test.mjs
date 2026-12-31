@@ -116,7 +116,41 @@ test("扩展命令分发按 id 隔离：group 不会被 autoConnect 快捷分支
 });
 
 test("入口版本号随内容递增", () => {
-    assert.match(ext, /web\/hub-bar\.js\?v=93/);
+    assert.match(ext, /web\/hub-bar\.js\?v=96/);
+});
+
+test("第三方命令按钮补图注：只读自带标签、复用自带图标、不拦截点击", () => {
+    // 真机复现（2026-12-31）：痕迹 AI 的 PS 桥接命令注入选区工具箱后没有图注
+    // （图标是 lucide 类，既不在已知命令表也不是原生按钮）。必须 skin 而非只挂
+    // 纯图注，否则图注会压在图标上（见「每个 mini action 都有图标」用例）。
+    const fn = hub.match(/function _captionThirdPartyToolboxButtons\(toolbox\) \{[\s\S]*?\n\}/);
+    assert.ok(fn, "第三方图注 helper 缺失");
+    const body = fn[0];
+    assert.match(body, /_nativeMiniButtonLabel\(button\)/);
+    assert.match(body, /_skinMiniButton\(button, "third-party", label, icon\.outerHTML\)/);
+    assert.match(body, /data-wosai-mini-skinned/);
+    assert.match(body, /data-wosai-dedupe-align/);
+    assert.match(hub, /_captionThirdPartyToolboxButtons\(toolbox\);/);
+});
+
+test("隐藏第三方工具箱命令开关：标记可复用、只隐藏不改结构、立即生效", () => {
+    assert.match(hub, /function _isHideThirdPartyToolbox\(\)/);
+    assert.match(hub, /STORAGE_KEYS\.hideThirdPartyToolbox/);
+    const fn = hub.match(/function _captionThirdPartyToolboxButtons\(toolbox\) \{[\s\S]*?\n\}/);
+    assert.ok(fn, "第三方图注 helper 缺失");
+    // 已识别过的第三方按钮要靠标记复用，否则开关打开后已 skin 的按钮无法隐藏
+    assert.match(fn[0], /data-wosai-third-party/);
+    assert.match(fn[0], /data-wosai-third-party-hidden/);
+    assert.match(hub, /button\[data-wosai-third-party-hidden\]\s*\{\s*display:none!important;/);
+    assert.match(hub, /window\.__wosaiSetHideThirdPartyToolbox = _setHideThirdPartyToolbox;/);
+});
+
+test("第三方图注限宽省略：长标签不得压到相邻按钮图注", () => {
+    // 真机复现（2026-12-31）：「在 PS 中显示参数」等长标签在 42px 按钮下横溢，
+    // 与相邻图注重叠。必须限宽到按钮宽度并省略，完整文案留给悬停提示。
+    assert.match(hub, /button\[data-wosai-mini-action="third-party"\]::after/);
+    assert.match(hub, /max-width:var\(--ws-hk-mini-button-width\);/);
+    assert.match(hub, /text-overflow:ellipsis;/);
 });
 
 test("每个 mini action 都有图标：否则 skin 静默跳过、图注压在图标上", () => {

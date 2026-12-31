@@ -11,6 +11,14 @@ import {
 } from "./shared/dom-widget.js";
 import { showToast } from "./shared/toast.js";
 import {
+    collectDroppedFiles,
+    droppedContainsDirectory,
+    droppedFolderName,
+    extractDroppedFolderPath,
+    isAbsoluteLocalPath,
+    normalizeLocalPath,
+} from "./shared/dropped-path.js";
+import {
     formatImageList,
     parseImageList,
     patchPromptNodeInputs,
@@ -69,8 +77,9 @@ function viewUrl(filename) {
     return api.apiURL(`/view?${query.toString()}${preview}${rand}`);
 }
 
-function thumbUrl({ name, v, source }) {
+function thumbUrl({ name, v, source, folder }) {
     const query = new URLSearchParams({ name, source: source || "input", size: "160" });
+    if (source === "local" && folder) query.set("folder", folder);
     if (v) query.set("v", String(v));
     return api.apiURL(`/wosai/batch_images/thumb?${query.toString()}`);
 }
@@ -225,6 +234,35 @@ function childOf(folder, name) {
     return [...String(folder ?? "").split("/").filter(Boolean), name].join("/");
 }
 
+function isLocalSource(source) {
+    return source === "local";
+}
+
+function joinLocalPath(base, name) {
+    const text = String(base || "").replace(/\\/g, "/");
+    if (!text) return name;
+    return `${text.replace(/\/+$/, "")}/${name}`;
+}
+
+function parentLocalPath(folder) {
+    const text = String(folder || "").replace(/\\/g, "/").replace(/\/+$/, "");
+    if (!text) return "";
+    if (text.startsWith("//")) {
+        const parts = text.slice(2).split("/").filter(Boolean);
+        return parts.length > 2 ? `//${parts.slice(0, -1).join("/")}` : "";
+    }
+    if (/^[A-Za-z]:$/.test(text)) return "";
+    const idx = text.lastIndexOf("/");
+    if (idx < 0) return "";
+    const parent = text.slice(0, idx);
+    if (!parent) return "";
+    return /^[A-Za-z]:$/.test(parent) ? `${parent}/` : parent;
+}
+
+function folderLabel(source, folder) {
+    return isLocalSource(source) ? folder : `${source}/${folder}`;
+}
+
 function createButton(labelKey, fallback, extraClass = "") {
     const button = document.createElement("button");
     button.type = "button";
@@ -320,7 +358,7 @@ function unregisterWheelTarget(element) {
 
 function createBatchLoadImagesUI(node) {
     ensureWosaiStyles([
-        ["wosai-ai-tools-css", new URL("./styles/ai-tools.css?v=9", import.meta.url).href],
+        ["wosai-ai-tools-css", new URL("./styles/ai-tools.css?v=12", import.meta.url).href],
     ]);
     const hiddenWidgets = {};
     for (const name of HIDDEN_WIDGETS) {
@@ -340,11 +378,18 @@ function createBatchLoadImagesUI(node) {
     const sourceSelect = createSelect();
     addOption(sourceSelect, "input", t("nodes.batchLoadImages.sourceInput", "Input"));
     addOption(sourceSelect, "output", t("nodes.batchLoadImages.sourceOutput", "Output"));
+    addOption(sourceSelect, "local", t("nodes.batchLoadImages.sourceLocal", "Local disk"));
     const modeSelect = createSelect();
     addOption(modeSelect, "batch", t("nodes.batchLoadImages.modeBatch", "Batch"));
     addOption(modeSelect, "single", t("nodes.batchLoadImages.modeSingle", "Single"));
     addOption(modeSelect, "increment", t("nodes.batchLoadImages.modeIncrement", "Increment"));
+    modeSelect.title = t(
+        "nodes.batchLoadImages.modeHint",
+        "Batch merges all images into one memory batch; for many images use Queue All. For multi-image captions, use Queue All or a per-frame mode downstream",
+    );
     const settingsBtn = createButton("nodes.batchLoadImages.settings", "Settings");
+    settingsBtn.setAttribute("aria-haspopup", "true");
+    settingsBtn.setAttribute("aria-expanded", "false");
     topRow.append(sourceSelect, modeSelect, settingsBtn);
 
     const pathRow = document.createElement("div");
@@ -435,16 +480,26 @@ function createBatchLoadImagesUI(node) {
     const runGroup = document.createElement("div");
     runGroup.className = "wosai-ai-group";
     const queueAllBtn = createButton("nodes.batchLoadImages.queueAll", "Queue All");
+    queueAllBtn.title = t(
+        "nodes.batchLoadImages.queueAllHint",
+        "Queue one run per image; each run loads a single image, saving memory",
+    );
     const queueOneBtn = createButton(
         "nodes.batchLoadImages.queueCurrent",
         "Queue Current",
         "wosai-ai-btn--primary",
+    );
+    queueOneBtn.title = t(
+        "nodes.batchLoadImages.queueCurrentHint",
+        "Queue the current image only",
     );
     runGroup.append(queueAllBtn, queueOneBtn);
     actions.append(uploadGroup, runGroup);
 
     let folderPictures = [];
     let folderError = false;
+    let folderErrorHint = "";
+    let folderLoading = false;
     let folderRequest = 0;
     let folderTimer = null;
     let galleryLimit = GALLERY_STEP;
@@ -453,6 +508,39 @@ function createBatchLoadImagesUI(node) {
     let browseAbort = null;
     let settingsAbort = null;
     let unmountHidden = () => {};
+    let actionBusy = false;
+    let busyText = "";
+
+    const setActionBusy = (busy) => {
+        actionBusy = busy;
+        for (const btn of [uploadBtn, folderBtn, clearBtn, queueAllBtn, queueOneBtn, reloadBtn]) {
+            btn.disabled = busy;
+        }
+    };
+
+    // 把 HTTP 状态翻译成可执行的排查方向，避免只显示一句 English 报错。
+    const describeFolderError = (error) => {
+        const message = String(error?.message || error || "");
+        if (/\b404\b/.test(message)) {
+            return t(
+                "nodes.batchLoadImages.folderNotFound",
+                "Folder not found; check the path and source (Local disk needs an absolute path)",
+            );
+        }
+        if (/\b403\b/.test(message)) {
+            return t("nodes.batchLoadImages.folderDenied", "No permission to read this folder");
+        }
+        if (/\b400\b/.test(message)) {
+            return t(
+                "nodes.batchLoadImages.folderInvalid",
+                "Invalid path: use a relative folder for Input/Output, or an absolute path for Local disk",
+            );
+        }
+        return t(
+            "nodes.batchLoadImages.folderUnreadable",
+            "Could not read the folder — check the path or press Reload",
+        );
+    };
 
     const getNames = () => parseImageList(listWidget?.value);
     const getFolderPath = () => String(getWidget(node, "folder_path")?.value || "").trim();
@@ -519,6 +607,19 @@ function createBatchLoadImagesUI(node) {
     };
 
     const updateInfo = () => {
+        if (busyText) {
+            info.textContent = busyText;
+            info.title = busyText;
+            syncControls();
+            return;
+        }
+        if (folderLoading && isFolderMode()) {
+            const scanning = t("nodes.batchLoadImages.scanning", "Scanning folder…");
+            info.textContent = scanning;
+            info.title = scanning;
+            syncControls();
+            return;
+        }
         const uploadNames = getNames();
         if (uploadNames.length) {
             info.textContent = `${t("nodes.batchLoadImages.selected", "Images")}: ${uploadNames.length}`;
@@ -539,9 +640,9 @@ function createBatchLoadImagesUI(node) {
                         "{count} none picked",
                     ).replace("{count}", String(names.length));
                 } else {
-                    info.textContent = `${getSource()}/${folder} · ${t("nodes.batchLoadImages.picked", "Picked")}: ${count} / ${t("nodes.batchLoadImages.total", "Total")}: ${names.length}`;
+                    info.textContent = `${folderLabel(getSource(), folder)} · ${t("nodes.batchLoadImages.picked", "Picked")}: ${count} / ${t("nodes.batchLoadImages.total", "Total")}: ${names.length}`;
                 }
-                info.title = `${getSource()}/${folder}`;
+                info.title = folderLabel(getSource(), folder);
             } else {
                 info.textContent = `${t("nodes.batchLoadImages.selected", "Images")}: 0`;
                 info.title = info.textContent;
@@ -598,16 +699,23 @@ function createBatchLoadImagesUI(node) {
             const empty = document.createElement("div");
             empty.className = "wosai-ai-empty";
             const status = document.createElement("div");
-            if (usingFolder) {
-                status.textContent = folderError
-                    ? t("nodes.batchLoadImages.invalidFolder", "Invalid folder path or unreadable directory")
-                    : t("nodes.batchLoadImages.noFolderImages", "No matching images");
-            } else {
-                status.textContent = t("nodes.batchLoadImages.empty", "No images selected");
-            }
             const hint = document.createElement("div");
             hint.className = "wosai-ai-info";
-            hint.textContent = t("nodes.batchLoadImages.dropHint", "Drop images here");
+            if (usingFolder && folderLoading) {
+                empty.classList.add("is-loading");
+                status.textContent = t("nodes.batchLoadImages.scanning", "Scanning folder…");
+                hint.textContent = t("nodes.batchLoadImages.scanningHint", "Large folders may take a moment; no need to click again");
+            } else if (usingFolder) {
+                status.textContent = folderError
+                    ? (folderErrorHint || t("nodes.batchLoadImages.invalidFolder", "Invalid folder path or unreadable directory"))
+                    : t("nodes.batchLoadImages.noFolderImages", "No matching images");
+                hint.textContent = folderError
+                    ? t("nodes.batchLoadImages.folderErrorTip", "Check the path and source, or press Reload")
+                    : t("nodes.batchLoadImages.noMatchHint", "Try Filter = All or enable Subfolders in Settings");
+            } else {
+                status.textContent = t("nodes.batchLoadImages.empty", "No images selected");
+                hint.textContent = t("nodes.batchLoadImages.dropHint", "Drop images here");
+            }
             empty.append(status, hint);
             grid.appendChild(empty);
             updateInfo();
@@ -659,14 +767,25 @@ function createBatchLoadImagesUI(node) {
             });
 
             const thumb = document.createElement("div");
-            thumb.className = "wosai-ai-thumb";
+            thumb.className = "wosai-ai-thumb is-loading";
             const image = document.createElement("img");
             image.src = usingFolder
-                ? thumbUrl({ name, v: entry.v, source: getSource() })
+                ? thumbUrl({ name, v: entry.v, source: getSource(), folder: getFolderPath() })
                 : viewUrl(name);
             image.alt = name;
             image.decoding = "async";
             image.loading = "lazy";
+            image.addEventListener("load", () => thumb.classList.remove("is-loading"), { once: true });
+            image.addEventListener("error", () => {
+                thumb.classList.remove("is-loading");
+                thumb.classList.add("is-broken");
+                image.remove();
+                const fallback = document.createElement("span");
+                fallback.className = "wosai-ai-thumb-fallback";
+                fallback.textContent = "!";
+                fallback.title = t("nodes.batchLoadImages.thumbFailed", "Thumbnail unavailable — press Reload or re-select the file");
+                thumb.appendChild(fallback);
+            }, { once: true });
             thumb.appendChild(image);
             if (!usingFolder) {
                 const remove = document.createElement("button");
@@ -715,7 +834,9 @@ function createBatchLoadImagesUI(node) {
     const refreshSource = async () => {
         if (getNames().length) {
             folderRequest += 1;
+            folderLoading = false;
             folderError = false;
+            folderErrorHint = "";
             redraw();
             return;
         }
@@ -723,12 +844,16 @@ function createBatchLoadImagesUI(node) {
         if (!folder) {
             folderRequest += 1;
             folderPictures = [];
+            folderLoading = false;
             folderError = false;
+            folderErrorHint = "";
             galleryLimit = GALLERY_STEP;
             redraw();
             return;
         }
         const request = ++folderRequest;
+        folderLoading = true;
+        redraw();
         try {
             const pictures = await fetchFolderPictures(
                 folder,
@@ -740,12 +865,17 @@ function createBatchLoadImagesUI(node) {
             if (request !== folderRequest) return;
             folderPictures = pictures;
             folderError = false;
+            folderErrorHint = "";
         } catch (error) {
             if (request !== folderRequest) return;
             console.warn("[WOSAI_BatchLoadImages] folder scan failed", error);
             folderPictures = [];
             folderError = true;
+            folderErrorHint = describeFolderError(error);
+        } finally {
+            if (request === folderRequest) folderLoading = false;
         }
+        if (request !== folderRequest) return;
         galleryLimit = GALLERY_STEP;
         redraw();
     };
@@ -772,56 +902,94 @@ function createBatchLoadImagesUI(node) {
     };
 
     const uploadFiles = async (files, { replace = false } = {}) => {
-        const images = Array.from(files || []).filter((file) => {
-            if (!file) return false;
+        if (actionBusy) return;
+        const candidates = Array.from(files || []).filter(Boolean);
+        const images = candidates.filter((file) => {
             if (file.type) return file.type.startsWith("image/");
             return hasImageExtension(file);
         });
-        if (!images.length) return;
-        const uploaded = [];
-        try {
-            for (const file of images) {
-                const name = await uploadImage(file);
-                if (name) uploaded.push(name);
-            }
-        } catch (error) {
-            console.warn("[WOSAI_BatchLoadImages] upload failed", error);
-            showToast(t("nodes.batchLoadImages.uploadFailed", "Image upload failed"), { icon: "warning" });
-        }
-        if (!uploaded.length) return;
-        const existing = replace ? [] : getNames();
-        writeNames(existing.concat(uploaded));
-        void refreshSource();
-    };
-
-    const copyLocalFolder = async () => {
-        const files = await pickFiles({ directory: true, multiple: true });
-        const images = files.filter((file) => {
-            if (!hasImageExtension(file) || String(file.name).startsWith(".")) return false;
-            const parts = String(file.webkitRelativePath || file.name).split("/").filter(Boolean);
-            return !parts.some((part) => part.startsWith("."));
-        });
         if (!images.length) {
-            showToast(t("nodes.batchLoadImages.noFolderImages", "No matching images"), { icon: "warning" });
+            if (candidates.length) {
+                showToast(t("nodes.batchLoadImages.noImageFiles", "No image files found"), { type: "warning" });
+            }
             return;
         }
-        const rows = images.slice(0, COPY_LIMIT).map((file) => {
-            const parts = String(file.webkitRelativePath || file.name).split("/").filter(Boolean);
-            const top = folderName(parts.length > 1 ? parts[0] : "pictures");
-            const subdir = parts.slice(1, -1).join("/");
-            return { file, subfolder: subdir ? `${top}/${subdir}` : top, top };
-        });
-        let copied = 0;
+        setActionBusy(true);
+        const uploaded = [];
+        let failed = 0;
         try {
-            for (const row of rows) {
-                const name = await uploadImage(row.file, row.subfolder);
-                if (name) copied += 1;
+            for (let i = 0; i < images.length; i += 1) {
+                busyText = t("nodes.batchLoadImages.uploadingCount", "Uploading {done}/{total}…")
+                    .replace("{done}", String(i + 1))
+                    .replace("{total}", String(images.length));
+                updateInfo();
+                try {
+                    const name = await uploadImage(images[i]);
+                    if (name) uploaded.push(name);
+                    else failed += 1;
+                } catch (error) {
+                    console.warn("[WOSAI_BatchLoadImages] upload failed", error);
+                    failed += 1;
+                }
             }
-        } catch (error) {
-            console.warn("[WOSAI_BatchLoadImages] folder copy failed", error);
-            showToast(t("nodes.batchLoadImages.uploadFailed", "Image upload failed"), { icon: "warning" });
+        } finally {
+            busyText = "";
+            setActionBusy(false);
         }
-        if (!copied) return;
+        if (uploaded.length) {
+            const existing = replace ? [] : getNames();
+            writeNames(existing.concat(uploaded));
+            void refreshSource();
+            showToast(
+                t("nodes.batchLoadImages.uploadDone", "Uploaded {count} images").replace("{count}", String(uploaded.length)),
+                { type: "success" },
+            );
+        }
+        if (failed) {
+            showToast(
+                t("nodes.batchLoadImages.uploadFailedCount", "{count} files failed to upload").replace("{count}", String(failed)),
+                { type: "error" },
+            );
+        }
+        updateInfo();
+    };
+
+    const buildFolderRows = (entries) => entries.map(({ file, relativePath }) => {
+        const parts = String(relativePath || file.webkitRelativePath || file.name).split("/").filter(Boolean);
+        const top = folderName(parts.length > 1 ? parts[0] : "pictures");
+        const subdir = parts.slice(1, -1).join("/");
+        return { file, subfolder: subdir ? `${top}/${subdir}` : top, top };
+    });
+
+    const uploadFolderRows = async (rows, { truncated = false } = {}) => {
+        if (actionBusy) return false;
+        let copied = 0;
+        let failed = 0;
+        setActionBusy(true);
+        try {
+            for (let i = 0; i < rows.length; i += 1) {
+                busyText = t("nodes.batchLoadImages.copyingCount", "Copying {done}/{total}…")
+                    .replace("{done}", String(i + 1))
+                    .replace("{total}", String(rows.length));
+                updateInfo();
+                try {
+                    const name = await uploadImage(rows[i].file, rows[i].subfolder);
+                    if (name) copied += 1;
+                    else failed += 1;
+                } catch (error) {
+                    console.warn("[WOSAI_BatchLoadImages] folder copy failed", error);
+                    failed += 1;
+                }
+            }
+        } finally {
+            busyText = "";
+            setActionBusy(false);
+        }
+        if (!copied) {
+            showToast(t("nodes.batchLoadImages.uploadFailed", "Image upload failed"), { type: "error" });
+            updateInfo();
+            return false;
+        }
         const target = rows[0].top;
         if (getNames().length) writeNames([]);
         setWidgetValue(node, "source", "input");
@@ -829,18 +997,71 @@ function createBatchLoadImagesUI(node) {
         writePicked(null, []);
         lastPickedName = null;
         galleryLimit = GALLERY_STEP;
-        await refreshSource();
-        showToast(t("nodes.batchLoadImages.folderCopied", "Folder copied into the input directory"));
-        if (images.length > COPY_LIMIT) {
+        void refreshSource();
+        showToast(
+            t("nodes.batchLoadImages.folderCopiedCount", "Copied {count} images into the input directory").replace(
+                "{count}",
+                String(copied),
+            ),
+            { type: "success" },
+        );
+        if (failed) {
             showToast(
-                t("nodes.batchLoadImages.folderCopyTruncated", "Too many images; only the first 3000 were copied"),
-                { icon: "warning" },
+                t("nodes.batchLoadImages.uploadFailedCount", "{count} files failed to upload").replace("{count}", String(failed)),
+                { type: "error" },
             );
         }
+        if (truncated) {
+            showToast(
+                t("nodes.batchLoadImages.folderCopyTruncated", "Too many images; only the first 3000 were copied"),
+                { type: "warning" },
+            );
+        }
+        updateInfo();
+        return true;
+    };
+
+    const copyLocalFolder = async () => {
+        if (actionBusy) return;
+        const files = await pickFiles({ directory: true, multiple: true });
+        if (actionBusy) return;
+        const images = files.filter((file) => {
+            if (!hasImageExtension(file) || String(file.name).startsWith(".")) return false;
+            const parts = String(file.webkitRelativePath || file.name).split("/").filter(Boolean);
+            return !parts.some((part) => part.startsWith("."));
+        });
+        if (!images.length) {
+            showToast(t("nodes.batchLoadImages.noFolderImages", "No matching images"), { type: "warning" });
+            return;
+        }
+        const rows = buildFolderRows(images.slice(0, COPY_LIMIT).map((file) => ({
+            file,
+            relativePath: file.webkitRelativePath || file.name,
+        })));
+        await uploadFolderRows(rows, { truncated: images.length > COPY_LIMIT });
+    };
+
+    const copyDroppedFolder = async (dataTransfer) => {
+        if (actionBusy) return true;
+        const { records, hadEntries, truncated } = await collectDroppedFiles(dataTransfer, {
+            maxFiles: COPY_LIMIT,
+            accept: (file) => hasImageExtension(file),
+        });
+        if (actionBusy) return true;
+        if (!hadEntries) return false;
+        if (!records.length) {
+            showToast(t("nodes.batchLoadImages.noFolderImages", "No matching images"), { type: "warning" });
+            return true;
+        }
+        records.sort((left, right) => String(left.relativePath)
+            .localeCompare(String(right.relativePath), "zh-Hans-CN"));
+        await uploadFolderRows(buildFolderRows(records), { truncated });
+        return true;
     };
 
     const closeSettings = () => {
         settingsEl.classList.remove("is-open");
+        settingsBtn.setAttribute("aria-expanded", "false");
         settingsAbort?.abort();
         settingsAbort = null;
     };
@@ -848,6 +1069,7 @@ function createBatchLoadImagesUI(node) {
     const openSettings = () => {
         settingsEl.style.top = `${topRow.offsetTop + topRow.offsetHeight + 6}px`;
         settingsEl.classList.add("is-open");
+        settingsBtn.setAttribute("aria-expanded", "true");
         const abort = new AbortController();
         settingsAbort = abort;
         window.addEventListener("pointerdown", (event) => {
@@ -858,6 +1080,7 @@ function createBatchLoadImagesUI(node) {
         window.addEventListener("keydown", (event) => {
             if (event.key === "Escape") closeSettings();
         }, { signal: abort.signal });
+        window.addEventListener("resize", closeSettings, { signal: abort.signal });
     };
 
     const closeBrowse = () => {
@@ -890,6 +1113,7 @@ function createBatchLoadImagesUI(node) {
 
         const show = async (folder) => {
             const token = ++browseToken;
+            const local = isLocalSource(getSource());
             let subfolders = [];
             try {
                 subfolders = await fetchSubfolders(getSource(), folder);
@@ -903,7 +1127,13 @@ function createBatchLoadImagesUI(node) {
             }
             if (browseEl !== panel || token !== browseToken) return;
             at = folder;
-            path.textContent = `${getSource()} / ${at || "(root)"}`;
+            if (local) {
+                path.textContent = at || t("nodes.batchLoadImages.localDrives", "This PC");
+                use.disabled = !at;
+            } else {
+                path.textContent = `${getSource()} / ${at || "(root)"}`;
+                use.disabled = false;
+            }
             list.replaceChildren();
             if (at) {
                 const up = document.createElement("button");
@@ -911,24 +1141,26 @@ function createBatchLoadImagesUI(node) {
                 up.className = "wosai-ai-browse-row is-up";
                 up.textContent = `↑ ${t("nodes.batchLoadImages.upFolder", "Up")}`;
                 up.addEventListener("click", () => {
-                    void show(parentOf(at));
+                    void show(local ? parentLocalPath(at) : parentOf(at));
                 });
                 list.appendChild(up);
             }
             if (!subfolders.length) {
                 const empty = document.createElement("div");
                 empty.className = "wosai-ai-browse-empty";
-                empty.textContent = t("nodes.batchLoadImages.browseEmpty", "No subfolders");
+                empty.textContent = local && !at
+                    ? t("nodes.batchLoadImages.localDrivesEmpty", "No drives found")
+                    : t("nodes.batchLoadImages.browseEmpty", "No subfolders");
                 list.appendChild(empty);
             }
             for (const name of subfolders) {
                 const row = document.createElement("button");
                 row.type = "button";
                 row.className = "wosai-ai-browse-row";
-                row.textContent = name;
+                row.textContent = local && !at ? name.replace(/\/+$/, "") : name;
                 row.title = name;
                 row.addEventListener("click", () => {
-                    void show(childOf(at, name));
+                    void show(local ? joinLocalPath(at, name) : childOf(at, name));
                 });
                 list.appendChild(row);
             }
@@ -946,14 +1178,17 @@ function createBatchLoadImagesUI(node) {
         });
         document.body.appendChild(panel);
         const box = browseBtn.getBoundingClientRect();
-        panel.style.left = `${Math.max(8, Math.min(window.innerWidth - 278, box.left))}px`;
-        panel.style.top = `${Math.max(8, Math.min(window.innerHeight - 338, box.bottom + 4))}px`;
+        const panelW = panel.offsetWidth || 268;
+        const panelH = panel.offsetHeight || 330;
+        panel.style.left = `${Math.max(8, Math.min(window.innerWidth - panelW - 8, box.left))}px`;
+        panel.style.top = `${Math.max(8, Math.min(window.innerHeight - panelH - 8, box.bottom + 4))}px`;
         window.addEventListener("pointerdown", (event) => {
             if (!panel.contains(event.target)) closeBrowse();
         }, { capture: true, signal: abort.signal });
         window.addEventListener("keydown", (event) => {
             if (event.key === "Escape") closeBrowse();
         }, { signal: abort.signal });
+        window.addEventListener("resize", closeBrowse, { signal: abort.signal });
         panel.addEventListener("wheel", (event) => event.stopPropagation(), { signal: abort.signal });
         await show(at);
     };
@@ -1045,9 +1280,116 @@ function createBatchLoadImagesUI(node) {
         }
         folderPictures = [];
         folderError = false;
+        folderErrorHint = "";
         writePicked(null, []);
         void refreshSource();
     });
+    const setFolderDropActive = (active) => {
+        folderInput.classList.toggle("is-dragover", active);
+        pathRow.classList.toggle("is-dragover", active);
+    };
+
+    const showUnsupportedFolderDrop = () => {
+        showToast(
+            t(
+                "nodes.batchLoadImages.dragFolderUnsupported",
+                "The browser cannot read a dropped folder's full path; use Browse to pick it",
+            ),
+            { type: "warning" },
+        );
+    };
+
+    const applyDroppedFolderPath = (raw) => {
+        const path = normalizeLocalPath(raw);
+        if (!path) return false;
+        if (isAbsoluteLocalPath(path) && getSource() !== "local") {
+            setWidgetValue(node, "source", "local");
+        }
+        if (getNames().length) writeNames([]);
+        setWidgetValue(node, "folder_path", path);
+        folderInput.value = path;
+        writePicked(null, []);
+        lastPickedName = null;
+        galleryLimit = GALLERY_STEP;
+        syncControls();
+        void refreshSource();
+        showToast(
+            t("nodes.batchLoadImages.dropFolderApplied", "Folder path recognized: {path}").replace(
+                "{path}",
+                path,
+            ),
+            { type: "success" },
+        );
+        return true;
+    };
+
+    const resolveDesktopDroppedFolder = async (dataTransfer) => {
+        const name = droppedFolderName(dataTransfer);
+        if (!name) return false;
+        try {
+            const params = new URLSearchParams({ name });
+            const response = await api.fetchApi(`/wosai/batch_images/resolve_folder?${params.toString()}`);
+            if (!response.ok) return false;
+            const payload = await response.json();
+            if (typeof payload?.path !== "string" || !payload.path) return false;
+            return applyDroppedFolderPath(payload.path);
+        } catch (error) {
+            console.warn("[WOSAI_BatchLoadImages] desktop folder resolve failed", error);
+            return false;
+        }
+    };
+
+    const handleFolderPathDrop = async (dataTransfer) => {
+        const dropped = extractDroppedFolderPath(dataTransfer);
+        if (dropped && applyDroppedFolderPath(dropped)) return;
+        if (droppedContainsDirectory(dataTransfer)) {
+            if (await resolveDesktopDroppedFolder(dataTransfer)) return;
+            const handled = await copyDroppedFolder(dataTransfer);
+            if (!handled) showUnsupportedFolderDrop();
+            return;
+        }
+        let hasPayload = Boolean(dataTransfer?.files?.length);
+        if (!hasPayload) {
+            try {
+                hasPayload = Boolean(
+                    dataTransfer?.getData?.("text/plain") || dataTransfer?.getData?.("text/uri-list"),
+                );
+            } catch {
+                hasPayload = false;
+            }
+        }
+        if (hasPayload) {
+            showToast(
+                t(
+                    "nodes.batchLoadImages.dropFolderInvalid",
+                    "No valid folder path detected; drop a folder or use Browse",
+                ),
+                { type: "warning" },
+            );
+        }
+    };
+
+    const bindFolderPathDrop = (target) => {
+        target.addEventListener("dragover", (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+            setFolderDropActive(true);
+        });
+        target.addEventListener("dragleave", (event) => {
+            if (target.contains?.(event.relatedTarget)) return;
+            setFolderDropActive(false);
+        });
+        target.addEventListener("drop", (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            setFolderDropActive(false);
+            void handleFolderPathDrop(event.dataTransfer);
+        });
+    };
+    bindFolderPathDrop(folderInput);
+    bindFolderPathDrop(pathRow);
+
     root.addEventListener("dragover", (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -1060,67 +1402,107 @@ function createBatchLoadImagesUI(node) {
         event.preventDefault();
         event.stopPropagation();
         root.classList.remove("is-dragover");
-        await uploadFiles(Array.from(event.dataTransfer?.files || []), { replace: false });
+        const dataTransfer = event.dataTransfer;
+        const files = Array.from(dataTransfer?.files || []);
+        const hasImages = files.some((file) => (
+            file.type ? file.type.startsWith("image/") : hasImageExtension(file)
+        ));
+        const isDirectoryDrop = droppedContainsDirectory(dataTransfer);
+        if (isDirectoryDrop || !hasImages) {
+            const dropped = extractDroppedFolderPath(dataTransfer);
+            if (dropped && applyDroppedFolderPath(dropped)) return;
+            if (isDirectoryDrop) {
+                if (await resolveDesktopDroppedFolder(dataTransfer)) return;
+                const handled = await copyDroppedFolder(dataTransfer);
+                if (!handled) showUnsupportedFolderDrop();
+                return;
+            }
+        }
+        await uploadFiles(files, { replace: false });
     });
 
     queueOneBtn.addEventListener("click", async () => {
+        if (actionBusy) return;
+        setActionBusy(true);
         try {
             const prompt = await app.graphToPrompt();
             await api.queuePrompt(0, prompt);
+            showToast(t("nodes.batchLoadImages.queuedOne", "Queued current selection"), { type: "success" });
         } catch (error) {
             console.warn("[WOSAI_BatchLoadImages] queue current failed", error);
+            showToast(
+                `${t("nodes.batchLoadImages.queueFailed", "Queue failed")}: ${error?.message || ""}`.trim(),
+                { type: "error" },
+            );
+        } finally {
+            setActionBusy(false);
+            updateInfo();
         }
     });
     queueAllBtn.addEventListener("click", async () => {
-        const maxWidget = getWidget(node, "max_images");
-        const maxImages = Number(maxWidget?.value) || 0;
-        let entries = getNames();
-        if (!entries.length && getFolderPath()) {
-            try {
-                folderPictures = await fetchFolderPictures(
-                    getFolderPath(),
-                    getFilter(),
-                    getScanSubfolders(),
-                    getSort(),
-                    getSource(),
-                );
-                folderError = false;
+        if (actionBusy) return;
+        setActionBusy(true);
+        let done = 0;
+        let total = 0;
+        try {
+            const maxWidget = getWidget(node, "max_images");
+            const maxImages = Number(maxWidget?.value) || 0;
+            let entries = getNames();
+            if (!entries.length && getFolderPath()) {
+                const request = ++folderRequest;
+                folderLoading = true;
+                redraw();
+                try {
+                    const pictures = await fetchFolderPictures(
+                        getFolderPath(),
+                        getFilter(),
+                        getScanSubfolders(),
+                        getSort(),
+                        getSource(),
+                    );
+                    if (request !== folderRequest) return;
+                    folderPictures = pictures;
+                    folderError = false;
+                    folderErrorHint = "";
+                } catch (error) {
+                    if (request !== folderRequest) return;
+                    console.warn("[WOSAI_BatchLoadImages] folder scan failed", error);
+                    folderError = true;
+                    folderErrorHint = describeFolderError(error);
+                    folderPictures = [];
+                    redraw();
+                    showToast(folderErrorHint || t("nodes.batchLoadImages.invalidFolder", "Invalid folder path or unreadable directory"), { type: "warning" });
+                    return;
+                } finally {
+                    if (request === folderRequest) folderLoading = false;
+                    updateInfo();
+                }
                 const names = folderNames();
                 entries = pickedNames(getPicked(), names);
+                galleryLimit = GALLERY_STEP;
                 redraw();
-            } catch (error) {
-                console.warn("[WOSAI_BatchLoadImages] folder scan failed", error);
-                folderError = true;
-                folderPictures = [];
-                redraw();
-                showToast(
-                    t("nodes.batchLoadImages.invalidFolder", "Invalid folder path or unreadable directory"),
-                    { icon: "warning" },
-                );
-                return;
+                if (!entries.length) {
+                    showToast(
+                        t("nodes.batchLoadImages.nonePicked", "Pick at least one image"),
+                        { type: "warning" },
+                    );
+                    return;
+                }
             }
+            if (maxImages > 0) entries = entries.slice(0, maxImages);
             if (!entries.length) {
                 showToast(
-                    t("nodes.batchLoadImages.nonePicked", "Pick at least one image"),
-                    { icon: "warning" },
+                    t(
+                        getFolderPath()
+                            ? "nodes.batchLoadImages.noFolderImages"
+                            : "nodes.batchLoadImages.empty",
+                        getFolderPath() ? "No matching images" : "No images selected",
+                    ),
+                    { type: "warning" },
                 );
                 return;
             }
-        }
-        if (maxImages > 0) entries = entries.slice(0, maxImages);
-        if (!entries.length) {
-            showToast(
-                t(
-                    getFolderPath()
-                        ? "nodes.batchLoadImages.noFolderImages"
-                        : "nodes.batchLoadImages.empty",
-                    getFolderPath() ? "No matching images" : "No images selected",
-                ),
-                { icon: "warning" },
-            );
-            return;
-        }
-        try {
+            total = entries.length;
             const basePrompt = await app.graphToPrompt();
             const hasMode = Boolean(getWidget(node, "mode"));
             for (let index = 0; index < entries.length; index += 1) {
@@ -1128,9 +1510,28 @@ function createBatchLoadImagesUI(node) {
                 const prompt = patchPromptNodeInputs(basePrompt, node.id, patch);
                 if (!prompt) continue;
                 await api.queuePrompt(0, prompt);
+                done += 1;
+                busyText = t("nodes.batchLoadImages.queueProgress", "Queuing {done}/{total}…")
+                    .replace("{done}", String(done))
+                    .replace("{total}", String(total));
+                updateInfo();
             }
+            showToast(
+                t("nodes.batchLoadImages.queuedAll", "Queued {count} images").replace("{count}", String(done)),
+                { type: "success" },
+            );
         } catch (error) {
             console.warn("[WOSAI_BatchLoadImages] queue all failed", error);
+            showToast(
+                t("nodes.batchLoadImages.queueFailedPartial", "Queued {done}/{total}; remaining items failed — check the queue and retry")
+                    .replace("{done}", String(done))
+                    .replace("{total}", String(total)),
+                { type: "error" },
+            );
+        } finally {
+            busyText = "";
+            setActionBusy(false);
+            updateInfo();
         }
     });
 

@@ -2,8 +2,6 @@ import { app } from "../../../scripts/app.js";
 
 const TARGET_TYPES = new Set([
     "WOSAI_LogicSwitch",
-    "WOSAI_LazyFallback",
-    "WOSAI_FirstLastFrame",
 ]);
 const PATCH_KEY = "__wosaiCompactNativeNodePatch";
 

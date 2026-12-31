@@ -2,8 +2,8 @@ import { createHiddenObserver, ghostWidget } from "./nodes2-hide.js";
 import { forwardWheelToCanvas } from "./wheel-forward.js";
 
 const BASE_STYLES = [
-    ["wosai-vars-link", new URL("../styles/wosai-variables.css?v=40", import.meta.url).href],
-    ["wosai-theme-css", new URL("../styles/wosai-theme.css?v=4", import.meta.url).href],
+    ["wosai-vars-link", new URL("../styles/wosai-variables.css?v=43", import.meta.url).href],
+    ["wosai-theme-css", new URL("../styles/wosai-theme.css?v=5", import.meta.url).href],
 ];
 
 function resolveMetric(value, fallback = 0) {

@@ -515,7 +515,7 @@
   position: fixed;
   z-index: var(--ws-z-tooltip);
   width: var(--ws-cc-menu-width);
-  max-height: var(--ws-cc-menu-max-height);
+  max-height: min(var(--ws-cc-menu-max-height), calc(100vh - 16px));
   overflow: auto;
   padding: var(--ws-cc-menu-padding);
   border: var(--ws-border-width-thin) solid var(--ws-cc-border);

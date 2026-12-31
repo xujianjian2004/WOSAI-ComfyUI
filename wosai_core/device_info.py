@@ -164,7 +164,7 @@ def _comfyui_root() -> Path:
     try:
         import folder_paths
 
-        return Path(folder_paths.__file__).resolve().parent.parent
+        return Path(folder_paths.__file__).resolve().parent
     except Exception:
         return Path(__file__).resolve().parents[3]
 
@@ -294,36 +294,46 @@ def _collect_dynamic(force: bool = False) -> dict[str, Any]:
 
 
 def _paths() -> dict[str, Any]:
+    states: dict[str, Any] = {"comfyui": _path_state(str(_comfyui_root()))}
     try:
         import folder_paths
-        root = Path(folder_paths.__file__).resolve().parent.parent
-        entries: dict[str, Any] = {
-            "comfyui": str(root),
-            "user": folder_paths.get_user_directory(),
-            "input": folder_paths.get_input_directory(),
-            "output": folder_paths.get_output_directory(),
-            "temp": folder_paths.get_temp_directory(),
-        }
-        for model_type in ("checkpoints", "loras", "vae", "unet", "text_encoders", "controlnet"):
-            try:
-                entries[f"models_{model_type}"] = folder_paths.get_folder_paths(model_type)
-            except Exception:
-                # One unregistered model folder must not hide every other path.
-                continue
-        return {key: _path_state(value) for key, value in entries.items()}
     except Exception as error:
-        return {"comfyui": _error(error, "ComfyUI folder paths are unavailable.")}
+        states["comfyui"] = _error(error, "ComfyUI folder paths are unavailable.")
+        return states
+    getters = {
+        "user": folder_paths.get_user_directory,
+        "input": folder_paths.get_input_directory,
+        "output": folder_paths.get_output_directory,
+        "temp": folder_paths.get_temp_directory,
+    }
+    for key, getter in getters.items():
+        try:
+            states[key] = _path_state(getter())
+        except Exception as error:
+            states[key] = _error(error)
+    for model_type in ("checkpoints", "loras", "vae", "unet", "text_encoders", "controlnet"):
+        try:
+            states[f"models_{model_type}"] = _path_state(folder_paths.get_folder_paths(model_type))
+        except Exception:
+            # One unregistered model folder must not hide every other path.
+            continue
+    return states
 
 
 def _path_state(value: Any) -> dict[str, Any]:
-    values = value if isinstance(value, list) else [value]
+    values = value if isinstance(value, (list, tuple)) else [value]
     states = []
     seen: set[str] = set()
     for raw in values:
-        path = Path(raw)
-        if not path.is_dir():
+        if raw is None:
             continue
-        resolved = path.resolve()
+        try:
+            path = Path(raw)
+            if not path.is_dir():
+                continue
+            resolved = path.resolve()
+        except (OSError, TypeError, ValueError):
+            continue
         identity = os.path.normcase(str(resolved))
         if identity in seen:
             continue
@@ -341,7 +351,7 @@ def _known_path(key: str, index: int) -> Path | None:
     try:
         candidate = Path(values[index]["path"]).resolve(strict=True)
         return candidate if candidate.is_dir() else None
-    except (KeyError, OSError, RuntimeError):
+    except (KeyError, IndexError, OSError, RuntimeError, TypeError):
         return None
 
 
@@ -438,13 +448,14 @@ def setup_routes() -> None:
         try:
             body = await request.json()
             key = body.get("key", "") if isinstance(body, dict) else ""
-            index = int(body.get("index", -1)) if isinstance(body, dict) else -1
+            raw_index = body.get("index", -1) if isinstance(body, dict) else -1
+            index = -1 if isinstance(raw_index, bool) else int(raw_index)
             path = _known_path(key, index)
             if not path:
                 return web.json_response({"error": "Unknown or unavailable directory."}, status=404)
             _open_directory(path)
             return web.json_response({"path": str(path)})
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return web.json_response({"error": "invalid request"}, status=400)
         except Exception:
             _LOGGER.exception("Failed to open a WOSAI device path")

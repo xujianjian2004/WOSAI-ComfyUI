@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+    DEFAULT_WOSAI_FAVORITE_TYPES,
     favoriteDisplayName,
     resolveSaveNodePalette,
     saveNodeColorLabel,
@@ -42,7 +43,7 @@ test("favorite display names prefer locale, registry, then fallback", () => {
 test("default WOSAI favorites seed once without replacing user records", () => {
     const empty = { nodes: [] };
     assert.equal(seedDefaultWosaiFavorites(empty, (type) => type, 100), true);
-    assert.ok(empty.nodes.length >= 15);
+    assert.equal(empty.nodes.length, DEFAULT_WOSAI_FAVORITE_TYPES.length);
     assert.equal(empty.nodes[0].addedAt, 100);
     assert.equal(seedDefaultWosaiFavorites(empty, (type) => type, 200), false);
 

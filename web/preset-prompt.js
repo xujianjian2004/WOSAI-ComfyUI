@@ -4,7 +4,7 @@ import { getWOSAIVarNum } from "./shared/shared-utils.js";
 import { addSizedDOMWidget } from "./shared/dom-widget.js";
 import { parsePresetImport, serializePresetExport, serializePresetJson } from "./shared/preset-transfer-engine.js";
 import { NODE_CATEGORY_LIMIT, NODE_PRESET_LIMIT, loadPresetLibrary, mergeImportedLibraryPresets, savePresetLibrary, selectedLibraryIds, selectedSnapshot } from "./shared/preset-library-api.js";
-import { quickToast } from "./shared/toast.js";
+import { quickToast, showToast } from "./shared/toast.js";
 import { ghostWidget, hideEl, hideWidgetRow, injectGlobalHideCSS } from "./shared/nodes2-hide.js";
 
 const NODE_TYPE = "WOSAI_PresetPromptSelector";
@@ -475,18 +475,30 @@ function importPresets(node, file) {
     try {
       const presets = limitNodeSnapshot(parsePresetImport(reader.result, getImportLabel(file), file.name));
       if (!presets.length) throw new Error("No preset data found.");
-      const proceed = window.confirm(
-        t("nodes.presetPrompt.importConfirm", "导入将覆盖当前节点已有的全部预设（共 {count} 条），确定继续吗？")
-          .replace("{count}", String(presets.length)),
-      );
-      if (!proceed) return;
       const presetsWidget = getWidget(node, "presets_data");
       const activeWidget = getWidget(node, "active_index");
+      const previousData = presetsWidget?.value;
+      const previousIndex = activeWidget?.value;
       setWidgetValue(node, presetsWidget, JSON.stringify(presets));
       setWidgetValue(node, activeWidget, 0);
       syncPromptInputs(node, presets[0]);
       node._wosaiPresetRefresh?.();
-      quickToast(t("nodes.presetPrompt.importDone", "Imported {count} presets").replace("{count}", String(presets.length)));
+      const restore = () => {
+        if (previousData === undefined) return;
+        setWidgetValue(node, presetsWidget, previousData);
+        setWidgetValue(node, activeWidget, previousIndex ?? 0);
+        const restored = normalizePresets(previousData);
+        const index = Math.max(0, Math.min(Number(previousIndex) || 0, restored.length - 1));
+        if (restored[index]) syncPromptInputs(node, restored[index]);
+        node._wosaiPresetRefresh?.();
+      };
+      showToast(
+        t("nodes.presetPrompt.importDone", "Imported {count} presets").replace("{count}", String(presets.length)),
+        {
+          type: "success",
+          action: { label: t("nodes.presetPrompt.undo", "撤销"), onClick: restore },
+        },
+      );
     } catch (error) {
       console.warn("[WOSAI] preset import failed", error);
       quickToast(t("nodes.presetPrompt.importFailed", "Unable to read preset file"));
@@ -607,7 +619,7 @@ function openClearMenu(node, anchor) {
 
   const hint = document.createElement("p");
   hint.className = "wosai-pp-clear-menu__hint";
-  hint.textContent = t("nodes.presetPrompt.clearConfirmHint", "清空该节点下的全部预设？此操作不可撤销。");
+  hint.textContent = t("nodes.presetPrompt.clearConfirmHint", "清空该节点下的全部预设？此操作不可撤销");
 
   const confirmButton = document.createElement("button");
   confirmButton.className = "wosai-pp-clear-menu__button wosai-pp-clear-menu__button--danger";
@@ -1150,20 +1162,37 @@ async function openPresetLibrary(node) {
   apply.addEventListener("click", () => {
     const snapshot = selectedSnapshot(library, selected);
     if (!snapshot.length) {
-      quickToast(t("nodes.presetPrompt.libraryEmptySelection", "Select at least one preset"));
+      showToast(t("nodes.presetPrompt.libraryEmptySelection", "Select at least one preset"), { type: "warning" });
       return;
     }
-    const proceed = window.confirm(
-      t("nodes.presetPrompt.syncConfirm", "同步将覆盖当前节点已有的全部预设（共 {count} 条），确定继续吗？")
-        .replace("{count}", String(snapshot.length)),
-    );
-    if (!proceed) return;
-    setWidgetValue(node, getWidget(node, "presets_data"), JSON.stringify(snapshot));
-    setWidgetValue(node, getWidget(node, "active_index"), 0);
+    const presetsWidget = getWidget(node, "presets_data");
+    const activeWidget = getWidget(node, "active_index");
+    const previousData = presetsWidget?.value;
+    const previousIndex = activeWidget?.value;
+    const previousCategory = node._wosaiPresetCategory;
+    setWidgetValue(node, presetsWidget, JSON.stringify(snapshot));
+    setWidgetValue(node, activeWidget, 0);
     node._wosaiPresetCategory = snapshot[0].category;
     syncPromptInputs(node, snapshot[0]);
     node._wosaiPresetRefresh?.();
     closeDialog();
+    const restore = () => {
+      if (previousData === undefined) return;
+      setWidgetValue(node, presetsWidget, previousData);
+      setWidgetValue(node, activeWidget, previousIndex ?? 0);
+      node._wosaiPresetCategory = previousCategory;
+      const restored = normalizePresets(previousData);
+      const index = Math.max(0, Math.min(Number(previousIndex) || 0, restored.length - 1));
+      if (restored[index]) syncPromptInputs(node, restored[index]);
+      node._wosaiPresetRefresh?.();
+    };
+    showToast(
+      t("nodes.presetPrompt.syncDone", "Synced {count} presets").replace("{count}", String(snapshot.length)),
+      {
+        type: "success",
+        action: { label: t("nodes.presetPrompt.undo", "撤销"), onClick: restore },
+      },
+    );
   });
   document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeDialog(); }, { signal: dialogEvents.signal });
   render();

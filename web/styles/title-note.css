@@ -14,7 +14,11 @@
     flex-direction: row;
     align-items: stretch;
     gap: var(--ws-gap-lg);
-    width: var(--ws-tn-toolbar-width);
+    width: min(calc(var(--ws-tn-toolbar-width) + var(--ws-gap-lg) * 3), calc(100vw - 16px));
+    max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 16px);
+    overflow-y: auto;
+    overflow-x: hidden;
     padding: var(--ws-gap-md) var(--ws-gap-lg);
     color: var(--ws-text);
     font-family: var(--ws-font-family);
@@ -44,10 +48,36 @@
 /* ── 工具栏内部布局 ─────────────────────────────────────────────── */
 .titlenote-toolbar-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--ws-gap);
     width: 100%;
+    min-width: 0;
     padding: var(--ws-seg-pad) 0;
+}
+
+/* 行内按钮组在窄窗口下允许换行，避免把工具栏横向撑开导致页面滚动偏移 */
+.titlenote-toolbar-row > div {
+    flex-wrap: wrap;
+    min-width: 0;
+    row-gap: var(--ws-gap-xs);
+}
+
+/* 颜色预设必须保持单行：整组不换行、不压缩，窄窗口下由外层按钮组换行 */
+.titlenote-preset-group {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    min-width: 0;
+}
+
+/* 预设 + 描边 + 恢复默认作为整体换行，保证恢复默认始终与颜色预设同行 */
+.titlenote-color-tail {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: var(--ws-gap);
+    min-width: 0;
 }
 
 .titlenote-toolbar-row--spread {
@@ -162,7 +192,10 @@
 }
 
 /* ── 文本编辑区 textarea（视觉过渡动画）─────────────────────────── */
-.titlenote-textarea {
+/* 玻璃主题会给 [data-wosai-panel] 挂上 .wosai-glass-surface，
+   这里用双类选择器提高优先级，避免编辑框出现矩形背景 */
+.titlenote-textarea,
+.titlenote-textarea.wosai-glass-surface {
     border: none !important;
     outline: none !important;
     box-shadow: none !important;
@@ -177,9 +210,10 @@
     overflow-wrap: normal;
     word-wrap: normal;
     padding: var(--ws-gap-2xs) 0 0 0;
-    background: transparent;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     transition: font-size var(--ws-transition-fast),
-                background-color var(--ws-transition),
                 color var(--ws-transition);
 }
 .titlenote-textarea:focus {

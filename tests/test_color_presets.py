@@ -132,6 +132,18 @@ class ColorPresetPersistenceTests(unittest.TestCase):
 
         self.assertEqual(out, [])
 
+    def test_gradient_sanitizer_handles_unhashable_direction(self):
+        items = [{
+            "type": "grad2",
+            "dir": ["↓"],
+            "stops": [{"hex": "#111111", "p": 0}, {"hex": "#222222", "p": 1}],
+        }]
+
+        out = self.module._sanitize_gradient_list(items, "grad2", 10)
+
+        self.assertEqual(len(out), 1)
+        self.assertEqual(out[0]["dir"], "↓")
+
     def test_gradient_sanitizer_rejects_nonfinite_positions(self):
         items = [{
             "type": "grad2",

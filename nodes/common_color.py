@@ -64,7 +64,7 @@ class WOSAI_CommonColor:
     """Select a common preset colour or supply a custom hexadecimal colour."""
 
     CATEGORY = f"{CATEGORY_PREFIX}工具"
-    DESCRIPTION = "Select a common colour preset and output an integer colour value plus #RRGGBB HEX text"
+    DESCRIPTION = "Pick a color preset or custom value; outputs integer and HEX"
     RETURN_TYPES = ("INT", "STRING")
     RETURN_NAMES = ("color", "hex")
     FUNCTION = "select_color"

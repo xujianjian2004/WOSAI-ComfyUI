@@ -2,6 +2,7 @@
 
 import json
 import logging
+import math
 from wosai_core.config import CATEGORY_PREFIX, default_omni_config as default_config
 from wosai_core.types import ANY
 
@@ -18,7 +19,7 @@ class WOSAI_OmniSlider:
     FUNCTION = "execute"
     OUTPUT_NODE = False
 
-    DESCRIPTION = "Multi-channel slider control, supports float/int/fill style"
+    DESCRIPTION = "Multi-channel slider with float/int/fill outputs"
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -41,8 +42,10 @@ class WOSAI_OmniSlider:
         cfg_str = kwargs.get("ch1_cfg", "")
         if cfg_str:
             try:
-                json.loads(str(cfg_str) if cfg_str else "{}")
-            except json.JSONDecodeError:
+                parsed = json.loads(str(cfg_str) if cfg_str else "{}")
+            except (json.JSONDecodeError, TypeError, ValueError):
+                return "滑条配置格式无效"
+            if not isinstance(parsed, dict):
                 return "滑条配置格式无效"
         return True
 
@@ -60,10 +63,12 @@ class WOSAI_OmniSlider:
             try:
                 cfg = json.loads(cfg_str)
                 raw = float(cfg.get("value", 0.0))
+                if not math.isfinite(raw):
+                    raise ValueError("slider value must be finite")
                 if str(cfg.get("type", "FLOAT")).upper() == "INT":
                     return (int(round(raw)),)
                 return (float(raw),)
-            except (json.JSONDecodeError, ValueError, TypeError, AttributeError) as e:
+            except (json.JSONDecodeError, ValueError, TypeError, AttributeError, OverflowError) as e:
                 logger.warning("OmniSlider execute: invalid cfg: %s", e)
         return (0.0,)
 

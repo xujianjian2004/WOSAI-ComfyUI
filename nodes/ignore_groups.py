@@ -5,7 +5,7 @@ from wosai_core.config import CATEGORY_PREFIX
 class WOSAI_IgnoreGroups:
     """忽略编组：控制工作流中各编组的忽略/旁路状态"""
 
-    DESCRIPTION = "Batch control node bypass/disable by selecting groups"
+    DESCRIPTION = "Batch bypass/disable nodes by group"
 
     @classmethod
     def INPUT_TYPES(cls):

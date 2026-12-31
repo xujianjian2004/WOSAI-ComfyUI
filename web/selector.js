@@ -29,8 +29,9 @@ const nodeCleanup = new WeakMap();
 const patchedNodeTypes = new Set();
 let offLanguage = null;
 let selectorMenuProvider = null;
+let activeSettingsDialog = null;
 const SELECTOR_STYLES = [
-    ["wosai-selector-style", new URL("./styles/selector.css?v=5", import.meta.url).href],
+    ["wosai-selector-style", new URL("./styles/selector.css?v=6", import.meta.url).href],
 ];
 
 function findWidget(node, name) {
@@ -90,6 +91,7 @@ function createButton(label, active, onClick) {
     button.className = `wosai-selector-button${active ? " is-active" : ""}`;
     button.textContent = label;
     button.title = label;
+    button.setAttribute("aria-pressed", String(Boolean(active)));
     button.addEventListener("click", onClick);
     return button;
 }
@@ -105,6 +107,7 @@ function buildSelector(node) {
     [indexWidget, labelsWidget, columnsWidget, settingsWidget].filter(Boolean).forEach(hideBackendWidget);
     const root = document.createElement("div");
     root.className = "wosai-selector-widget";
+    root.title = t("nodes.selector.settingsHint", "Right-click to adjust columns, size and appearance");
     root.addEventListener("contextmenu", (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -187,6 +190,7 @@ function buildBooleanSelector(node) {
 
     const root = document.createElement("div");
     root.className = "wosai-selector-widget wosai-boolean-selector";
+    root.title = t("nodes.selector.settingsHint", "Right-click to adjust columns, size and appearance");
     root.addEventListener("contextmenu", (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -325,7 +329,7 @@ function openSelectorSettings(node) {
     const settingsWidget = getSettingsWidget(node);
     if (!settingsWidget || (!booleanMode && (!labelsWidget || !columnsWidget))) return;
 
-    document.querySelector(".wosai-selector-dialog-overlay")?.remove();
+    activeSettingsDialog?.cancel?.();
     const original = {
         settings: settingsWidget.value,
         labels: labelsWidget?.value,
@@ -476,6 +480,7 @@ function openSelectorSettings(node) {
     const close = () => {
         document.removeEventListener("keydown", onKeyDown);
         overlay.remove();
+        if (activeSettingsDialog?.close === close) activeSettingsDialog = null;
     };
     const restore = () => {
         settingsWidget.value = original.settings;
@@ -526,6 +531,7 @@ function openSelectorSettings(node) {
         if (event.target === overlay) restore();
     });
     document.addEventListener("keydown", onKeyDown);
+    activeSettingsDialog = { node, cancel: restore, close };
     syncColumns();
     renderLabelEditors();
     labelsContainer.querySelector("input")?.focus();
@@ -563,6 +569,7 @@ function patchNodeType(nodeType, nodeData) {
 
     const attach = function () {
         queueMicrotask(() => {
+            if (this.__wosaiSelectorRemoved) return;
             if (nodeData.name === "WOSAI_Selector") buildSelector(this);
             else buildBooleanSelector(this);
             applyNodeInstanceTranslation(this);
@@ -580,6 +587,8 @@ function patchNodeType(nodeType, nodeData) {
         return result;
     };
     const removed = function () {
+        this.__wosaiSelectorRemoved = true;
+        if (activeSettingsDialog?.node === this) activeSettingsDialog.close();
         nodeCleanup.get(this)?.();
         nodeCleanup.delete(this);
         return originalRemoved?.apply(this, arguments);
@@ -615,7 +624,8 @@ app.registerExtension({
         unregisterSelectorMenuProvider();
         offLanguage?.();
         offLanguage = null;
-        document.querySelector(".wosai-selector-dialog-overlay")?.remove();
+        activeSettingsDialog?.close();
+        activeSettingsDialog = null;
         app.graph?._nodes?.forEach((node) => {
             nodeCleanup.get(node)?.();
             nodeCleanup.delete(node);
