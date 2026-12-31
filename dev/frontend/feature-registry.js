@@ -36,15 +36,22 @@ export const FEATURE_REGISTRY = Object.freeze([
     },
     {
         id: "prompt-queue", name: "Prompt Queue", category: FEATURE_CATEGORIES.workflowNodes,
-        kind: "node", entry: ["nodes/prompt_queue.py", "nodes/text_tools.py", "web/prompt-queue.js"],
+        kind: "node", entry: ["nodes/prompt_queue.py", "web/prompt-queue.js"],
         surfaces: ["node"], persistence: ["workflow"], compatibility: ["classic", "nodes2"], status: "active",
     },
     {
-        id: "video-load", name: "Load Video (Upload)", category: FEATURE_CATEGORIES.workflowNodes,
+        id: "batch-save-images", name: "Batch Save Images", category: FEATURE_CATEGORIES.workflowNodes,
         kind: "node", entry: [
-            "nodes/video_load.py", "wosai_core/video_load.py", "web/video-load.js",
+            "nodes/batch_save_images.py", "wosai_core/batch_save.py",
+            "wosai_core/save_naming.py", "wosai_core/save_meta.py", "web/batch-save-images.js",
         ],
-        surfaces: ["node"], persistence: ["workflow", "server"], compatibility: ["classic", "nodes2"], status: "active",
+        surfaces: ["node"],
+        persistence: ["workflow", "server"], compatibility: ["classic", "nodes2"], status: "active",
+    },
+    {
+        id: "clear-cache", name: "Clear Cache", category: FEATURE_CATEGORIES.workflowNodes,
+        kind: "node", entry: ["nodes/clear_cache.py"],
+        surfaces: ["node"], persistence: ["workflow"], compatibility: ["classic", "nodes2"], status: "active",
     },
     {
         id: "omni-slider", name: "OmniSlider", category: FEATURE_CATEGORIES.workflowNodes,

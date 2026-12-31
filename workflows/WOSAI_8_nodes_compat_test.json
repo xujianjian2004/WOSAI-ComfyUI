@@ -1,6 +1,6 @@
 {
   "last_node_id": 11,
-  "last_link_id": 12,
+  "last_link_id": 10,
   "nodes": [
     {
       "id": 1,
@@ -55,7 +55,7 @@
         { "name": "settings_json", "type": "STRING", "link": null }
       ],
       "outputs": [
-        { "name": "value", "type": "BOOLEAN", "links": [3] }
+        { "name": "value", "type": "BOOLEAN", "links": null }
       ],
       "properties": {
         "cnr_id": "custom-nodes/WOSAI-ComfyUI",
@@ -78,34 +78,13 @@
         { "name": "settings_json", "type": "STRING", "link": null }
       ],
       "outputs": [
-        { "name": "index", "type": "INT", "links": [4, 12] }
+        { "name": "index", "type": "INT", "links": [5] }
       ],
       "properties": {
         "cnr_id": "custom-nodes/WOSAI-ComfyUI",
         "ver": "2.0"
       },
       "widgets_values": [0, "[\"0\",\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"7\",\"8\",\"9\"]", 5, "{}"]
-    },
-    {
-      "id": 5,
-      "type": "WOSAI_LazyFallback",
-      "pos": [350, 560],
-      "size": [220, 150],
-      "flags": {},
-      "order": 4,
-      "mode": 0,
-      "inputs": [
-        { "name": "primary", "type": "*", "link": 3 },
-        { "name": "fallback", "type": "*", "link": 4 }
-      ],
-      "outputs": [
-        { "name": "output", "type": "*", "links": [5] }
-      ],
-      "properties": {
-        "cnr_id": "custom-nodes/WOSAI-ComfyUI",
-        "ver": "2.0"
-      },
-      "widgets_values": []
     },
     {
       "id": 6,
@@ -156,27 +135,6 @@
       "widgets_values": ["", 0.75]
     },
     {
-      "id": 8,
-      "type": "WOSAI_FirstLastFrame",
-      "pos": [650, 700],
-      "size": [260, 160],
-      "flags": {},
-      "order": 7,
-      "mode": 0,
-      "inputs": [
-        { "name": "image", "type": "IMAGE", "link": 9 }
-      ],
-      "outputs": [
-        { "name": "first_frame", "type": "IMAGE", "links": [10] },
-        { "name": "last_frame", "type": "IMAGE", "links": [11] }
-      ],
-      "properties": {
-        "cnr_id": "custom-nodes/WOSAI-ComfyUI",
-        "ver": "2.0"
-      },
-      "widgets_values": []
-    },
-    {
       "id": 9,
       "type": "WOSAI_ImageCompare",
       "pos": [980, 700],
@@ -185,8 +143,8 @@
       "order": 8,
       "mode": 0,
       "inputs": [
-        { "name": "image_a", "type": "IMAGE", "link": 10 },
-        { "name": "image_b", "type": "IMAGE", "link": 11 }
+        { "name": "image_a", "type": "IMAGE", "link": 9 },
+        { "name": "image_b", "type": "IMAGE", "link": 10 }
       ],
       "outputs": [],
       "properties": {
@@ -194,29 +152,6 @@
         "ver": "2.0"
       },
       "widgets_values": []
-    },
-    {
-      "id": 10,
-      "type": "WOSAI_GetWidget",
-      "pos": [650, 60],
-      "size": [300, 180],
-      "flags": {},
-      "order": 9,
-      "mode": 0,
-      "inputs": [
-        { "name": "target_output", "type": "*", "link": 12 },
-        { "name": "widget_name", "type": "STRING", "link": null },
-        { "name": "include_name", "type": "BOOLEAN", "link": null },
-        { "name": "include_extension", "type": "BOOLEAN", "link": null }
-      ],
-      "outputs": [
-        { "name": "widget_value", "type": "STRING", "links": null }
-      ],
-      "properties": {
-        "cnr_id": "custom-nodes/WOSAI-ComfyUI",
-        "ver": "2.0"
-      },
-      "widgets_values": ["", true, true]
     },
     {
       "id": 11,
@@ -231,7 +166,7 @@
         { "name": "image2", "type": "IMAGE", "link": 8 }
       ],
       "outputs": [
-        { "name": "IMAGE", "type": "IMAGE", "links": [9] }
+        { "name": "IMAGE", "type": "IMAGE", "links": [9, 10] }
       ],
       "properties": { "cnr_id": "comfy-core" },
       "widgets_values": []
@@ -240,16 +175,12 @@
   "links": [
     [1, 1, 0, 6, 2, "IMAGE"],
     [2, 2, 0, 6, 3, "IMAGE"],
-    [3, 3, 0, 5, 0, "BOOLEAN"],
-    [4, 4, 0, 5, 1, "INT"],
-    [5, 5, 0, 6, 1, "*"],
+    [5, 4, 0, 6, 1, "INT"],
     [6, 6, 0, 7, 0, "IMAGE"],
     [7, 1, 0, 11, 0, "IMAGE"],
     [8, 2, 0, 11, 1, "IMAGE"],
-    [9, 11, 0, 8, 0, "IMAGE"],
-    [10, 8, 0, 9, 0, "IMAGE"],
-    [11, 8, 1, 9, 1, "IMAGE"],
-    [12, 4, 0, 10, 0, "INT"]
+    [9, 11, 0, 9, 0, "IMAGE"],
+    [10, 11, 0, 9, 1, "IMAGE"]
   ],
   "groups": [],
   "config": {},

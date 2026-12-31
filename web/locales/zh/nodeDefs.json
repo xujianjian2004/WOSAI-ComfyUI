@@ -10,284 +10,763 @@
       }
     }
   },
-
   "WOSAI_TitleNote": {
     "display_name": "标题注释",
     "category": "🟠 WOSAI Studio / 画布",
-    "description": "画布文字注释，支持字体/颜色/背景/圆角样式"
+    "description": "画布文字注释，可调字体、颜色、背景与圆角"
   },
   "WOSAI_IgnoreGroups": {
     "display_name": "忽略编组",
     "category": "🟠 WOSAI Studio / 画布",
-    "description": "通过选择分组来批量控制节点绕过/禁用"
+    "description": "按分组批量控制节点绕过/禁用"
   },
   "WOSAI_SizeSelect": {
     "display_name": "尺寸选择",
     "category": "🟠 WOSAI Studio / 图像",
-    "description": "预设/自定义双模式分辨率选择，自动8倍数对齐",
+    "description": "双模式分辨率选择，支持裁剪/适配/缩放与对齐",
     "inputs": {
-      "Manual_Mode":      { "name": "模式切换",   "tooltip": "off=预设模式 on=自定义模式" },
-      "scale_method":     { "name": "缩放方式",   "tooltip": "中心裁剪=按目标比例裁剪 / 等比缩放=按倍数缩放" },
-      "scale_multiplier": { "name": "缩放倍数",   "tooltip": "等比缩放模式下生效，以原始尺寸为基准" },
-      "Resolution":       { "name": "分辨率",     "tooltip": "选择预设分辨率档位" },
-      "Aspect_Ratio":     { "name": "宽高比",     "tooltip": "选择画面宽高比" },
-      "Custom_Width":     { "name": "自定义宽度", "tooltip": "自定义宽度（仅自定义模式）" },
-      "Custom_Height":    { "name": "自定义高度", "tooltip": "自定义高度（仅自定义模式）" },
-      "image":            { "name": "图像",       "tooltip": "输入图像（可选，将缩放至目标尺寸）" },
-      "mask":             { "name": "遮罩",       "tooltip": "输入遮罩（可选，将同步缩放）" },
-      "latent":           { "name": "Latent",     "tooltip": "输入 Latent（可选，将缩放至目标尺寸）" },
-      "vae":              { "name": "VAE",        "tooltip": "VAE 模型（可选，图像将通过 VAE 编码为 Latent）" }
+      "Manual_Mode": {
+        "name": "模式切换",
+        "tooltip": "切换预设模式 / 自定义模式"
+      },
+      "scale_method": {
+        "name": "缩放方式",
+        "tooltip": "裁剪、适配整图、按倍数或指定边长缩放"
+      },
+      "scale_multiplier": {
+        "name": "缩放倍数",
+        "tooltip": "缩放模式下生效，相对原图尺寸"
+      },
+      "Resolution": {
+        "name": "分辨率",
+        "tooltip": "预设分辨率档位"
+      },
+      "Aspect_Ratio": {
+        "name": "宽高比",
+        "tooltip": "画面宽高比"
+      },
+      "Custom_Width": {
+        "name": "自定义宽度",
+        "tooltip": "自定义宽度；按边长模式下作为目标边长"
+      },
+      "Custom_Height": {
+        "name": "自定义高度",
+        "tooltip": "自定义高度；FixedHeight 模式下作为目标边长"
+      },
+      "upscale_method": {
+        "name": "插值算法",
+        "tooltip": "缩放插值算法"
+      },
+      "image": {
+        "name": "图像",
+        "tooltip": "输入图像（可选，会缩放到目标尺寸）"
+      },
+      "mask": {
+        "name": "遮罩",
+        "tooltip": "输入遮罩（可选，随图像同步缩放）"
+      },
+      "latent": {
+        "name": "Latent",
+        "tooltip": "输入 Latent（可选）"
+      },
+      "vae": {
+        "name": "VAE",
+        "tooltip": "VAE 模型（可选，用于图像转 Latent）"
+      }
     },
     "outputs": {
-      "image":  { "name": "图像" },
-      "mask":   { "name": "遮罩" },
-      "latent": { "name": "Latent" },
-      "width":  { "name": "宽度" },
-      "height": { "name": "高度" }
+      "image": {
+        "name": "图像"
+      },
+      "mask": {
+        "name": "遮罩"
+      },
+      "latent": {
+        "name": "Latent"
+      },
+      "width": {
+        "name": "宽度"
+      },
+      "height": {
+        "name": "高度"
+      }
     }
   },
-
   "WOSAI_LogicSwitch": {
     "display_name": "逻辑开关",
     "category": "🟠 WOSAI Studio / 逻辑",
-    "description": "按布尔条件在 true_input / false_input 之间切换输出；condition 未连接时由 Default_Input 开关决定回落到哪一路",
+    "description": "按条件切换两路输入；条件未接时由默认开关决定",
     "inputs": {
-      "Default_Input": { "name": "默认输入", "tooltip": "condition 未连接时：开=true_input / 关=false_input" },
-      "condition":     { "name": "条件",     "tooltip": "布尔条件；为 True 时输出 true_input" },
-      "true_input":    { "name": "真值输入", "tooltip": "condition 为 True 时输出此路" },
-      "false_input":   { "name": "假值输入", "tooltip": "condition 为 False 时输出此路" }
+      "Default_Input": {
+        "name": "默认输入",
+        "tooltip": "条件未连接时的回落输入：开=true_input，关=false_input"
+      },
+      "condition": {
+        "name": "条件",
+        "tooltip": "布尔条件；为 True 时输出 true_input"
+      },
+      "true_input": {
+        "name": "真值输入",
+        "tooltip": "condition 为 True 时输出此路"
+      },
+      "false_input": {
+        "name": "假值输入",
+        "tooltip": "condition 为 False 时输出此路"
+      }
     },
     "outputs": {
-      "output": { "name": "输出" }
+      "output": {
+        "name": "输出"
+      }
     }
   },
   "WOSAI_Selector": {
     "display_name": "标签选择器",
     "category": "🟠 WOSAI Studio / 逻辑",
-    "description": "通过标签按钮选择选项并输出从零开始的序号",
+    "description": "用标签按钮选择选项并输出从 0 开始的序号",
     "inputs": {
-      "selected_index": { "name": "当前序号" },
-      "labels_json": { "name": "选项数据" },
-      "columns": { "name": "列数" },
-      "settings_json": { "name": "外观设置" }
+      "selected_index": {
+        "name": "当前序号"
+      },
+      "labels_json": {
+        "name": "选项数据"
+      },
+      "columns": {
+        "name": "列数"
+      },
+      "settings_json": {
+        "name": "外观设置"
+      }
     },
-    "outputs": { "index": { "name": "序号" } }
+    "outputs": {
+      "index": {
+        "name": "序号"
+      }
+    }
   },
   "WOSAI_BooleanSelector": {
     "display_name": "布尔选择器",
     "category": "🟠 WOSAI Studio / 逻辑",
-    "description": "通过紧凑双按钮选择 False 或 True",
+    "description": "用双按钮选择 False 或 True",
     "inputs": {
-      "value": { "name": "布尔值" },
-      "settings_json": { "name": "外观设置" }
+      "value": {
+        "name": "布尔值"
+      },
+      "settings_json": {
+        "name": "外观设置"
+      }
     },
-    "outputs": { "value": { "name": "布尔值" } }
+    "outputs": {
+      "value": {
+        "name": "布尔值"
+      }
+    }
   },
   "WOSAI_CommonColor": {
     "display_name": "常用颜色",
     "category": "🟠 WOSAI Studio / 工具",
-    "description": "从常用预设中选择颜色；预设会实时同步到取色器色块，也可输出自定义的十六进制颜色值",
+    "description": "选择预设颜色或输入色值，输出整数色值与 HEX",
     "inputs": {
-      "color_name": { "name": "颜色预设", "tooltip": "选择常用颜色预设；选择“自定义”时使用下方取色器" },
-      "custom_color": { "name": "颜色预览", "tooltip": "点击色块打开取色器；输入 #RRGGBB 或 #RGB 格式的颜色值" }
+      "color_name": {
+        "name": "颜色预设",
+        "tooltip": "选择常用颜色预设；选择“自定义”时使用下方取色器"
+      },
+      "custom_color": {
+        "name": "颜色预览",
+        "tooltip": "点击色块取色，或输入 #RRGGBB / #RGB"
+      }
     },
     "outputs": {
-      "color": { "name": "颜色", "tooltip": "整数颜色值，可直接连接空图像等 INT 颜色输入" },
-      "hex": { "name": "HEX", "tooltip": "#RRGGBB 格式的颜色字符串" }
+      "color": {
+        "name": "颜色",
+        "tooltip": "整数颜色值，可直接连接空图像等 INT 颜色输入"
+      },
+      "hex": {
+        "name": "HEX",
+        "tooltip": "#RRGGBB 格式的颜色字符串"
+      }
     }
-  },
-  "WOSAI_NumberSwitch": {
-    "display_name": "编号切换",
-    "category": "🟠 WOSAI Studio / 逻辑",
-    "description": "按照从零开始的序号切换任意类型输入",
-    "inputs": { "select": { "name": "序号" } },
-    "outputs": { "output": { "name": "输出" } }
-  },
-  "WOSAI_LazyFallback": {
-    "display_name": "惰性回退",
-    "category": "🟠 WOSAI Studio / 逻辑",
-    "description": "主输入存在时直接返回；仅在主输入为空时计算回退输入",
-    "inputs": {
-      "primary": { "name": "主输入" },
-      "fallback": { "name": "回退输入" }
-    },
-    "outputs": { "output": { "name": "输出" } }
   },
   "WOSAI_PointsEditor": {
     "display_name": "点框编辑器",
     "category": "🟠 WOSAI Studio / 图像",
-    "description": "在图像上标注正向点、负向点和矩形框",
+    "description": "在图像上标注正向点、负向点与矩形框",
     "inputs": {
-      "image": { "name": "图像" },
-      "annotation_json": { "name": "标注数据" },
-      "preview_scale": { "name": "预览比例" }
+      "image": {
+        "name": "图像"
+      },
+      "annotation_json": {
+        "name": "标注数据"
+      },
+      "preview_scale": {
+        "name": "预览比例"
+      }
     },
     "outputs": {
-      "positive_coords": { "name": "正向坐标" },
-      "negative_coords": { "name": "负向坐标" },
-      "bboxes": { "name": "边界框" },
-      "frame_index": { "name": "帧序号" }
+      "positive_coords": {
+        "name": "正向坐标"
+      },
+      "negative_coords": {
+        "name": "负向坐标"
+      },
+      "bboxes": {
+        "name": "边界框"
+      },
+      "frame_index": {
+        "name": "帧序号"
+      }
     }
   },
   "WOSAI_ImageCompare": {
     "display_name": "图像对比",
     "category": "🟠 WOSAI Studio / 图像",
-    "description": "使用可拖动分割线对比两张图像",
+    "description": "用可拖动分割线对比两张图像",
     "inputs": {
-      "image_a": { "name": "图像 A" },
-      "image_b": { "name": "图像 B" }
-    }
-  },
-  "WOSAI_GetWidget": {
-    "display_name": "获取控件值",
-    "category": "🟠 WOSAI Studio / 工具",
-    "description": "读取已连接目标节点的一个或全部控件值",
-    "inputs": {
-      "target_output": { "name": "目标输出" },
-      "widget_name": { "name": "控件名称" },
-      "include_name": { "name": "包含名称" },
-      "include_extension": { "name": "文件扩展名" }
-    },
-    "outputs": { "widget_value": { "name": "控件值" } }
-  },
-  "WOSAI_FirstLastFrame": {
-    "display_name": "首尾帧",
-    "category": "🟠 WOSAI Studio / 图像",
-    "description": "从图像批次中提取第一帧和最后一帧",
-    "inputs": { "image": { "name": "图像" } },
-    "outputs": {
-      "first_frame": { "name": "第一帧" },
-      "last_frame": { "name": "最后一帧" }
+      "image_a": {
+        "name": "图像 A"
+      },
+      "image_b": {
+        "name": "图像 B"
+      }
     }
   },
   "WOSAI_PresetPromptSelector": {
     "display_name": "预设管理",
     "category": "🟠 WOSAI Studio / 提示词",
-    "description": "管理双语提示词预设；单击标签输出选中的提示词。",
+    "description": "管理双语提示词预设，点击标签输出选中预设",
     "inputs": {
-      "active_index": { "name": "当前预设", "tooltip": "当前选中的提示词预设序号" },
-      "presets_data": { "name": "预设数据", "tooltip": "由标签编辑器维护的序列化提示词预设数据" },
-      "prompt_cn": { "name": "中文提示词", "tooltip": "随当前预设标签自动同步的中文提示词" },
-      "prompt_en": { "name": "英文提示词", "tooltip": "随当前预设标签自动同步的英文提示词" }
+      "active_index": {
+        "name": "当前预设",
+        "tooltip": "当前选中的提示词预设序号"
+      },
+      "presets_data": {
+        "name": "预设数据",
+        "tooltip": "由标签编辑器维护的序列化提示词预设数据"
+      },
+      "prompt_cn": {
+        "name": "中文提示词",
+        "tooltip": "随当前预设标签自动同步的中文提示词"
+      },
+      "prompt_en": {
+        "name": "英文提示词",
+        "tooltip": "随当前预设标签自动同步的英文提示词"
+      }
     },
     "outputs": {
-      "prompt_cn": { "name": "中文提示词" },
-      "prompt_en": { "name": "英文提示词" }
+      "prompt_cn": {
+        "name": "中文提示词"
+      },
+      "prompt_en": {
+        "name": "英文提示词"
+      }
     }
   },
   "WOSAI_BatchLoadImages": {
     "display_name": "批量加载图片",
     "category": "🟠 WOSAI Studio / 图像",
-    "description": "加载上传图片列表或扫描 input/output 文件夹，支持勾选子集、排序、筛选、子目录、RGBA 与遮罩，以及批次 / 单张 / 递增模式；输出图像、文件名、遮罩与元数据。",
+    "description": "加载图片列表或扫描目录，支持筛选勾选与批次/单张/递增输出",
     "inputs": {
-      "image_list": { "name": "图片列表", "tooltip": "每行一个输入图片路径，由面板维护；非空时优先于文件夹路径" },
-      "max_images": { "name": "最大图片数", "tooltip": "限制参与加载的候选图片数量；0 表示不限制" },
-      "mode": { "name": "加载模式", "tooltip": "batch 加载候选图片；single 按序号选取；increment 每次运行递增序号" },
-      "index": { "name": "序号", "tooltip": "single / increment 模式下的起始图片序号，从 0 开始" },
-      "folder_path": { "name": "文件夹路径", "tooltip": "相对所选来源目录的文件夹路径，例如 batch_photos" },
-      "source": { "name": "来源目录", "tooltip": "从 ComfyUI 的 input 或 output 目录读取图片" },
-      "scan_subfolders": { "name": "包含子文件夹", "tooltip": "递归扫描文件夹内的子目录" },
-      "sort": { "name": "排序方式", "tooltip": "按自然文件名、最新修改优先或最早修改优先排序" },
-      "image_filter": { "name": "图像筛选", "tooltip": "按扩展名筛选：All / JPG / PNG / BMP / GIF / TIFF / WEBP / JPG+PNG" },
-      "pictures": { "name": "已选图片", "tooltip": "文件夹模式下勾选的图片 JSON；留空表示全部图片，由面板维护" },
-      "keep_rgba": { "name": "保留透明通道", "tooltip": "以 RGBA 模式加载图片，关闭时转换为 RGB" },
-      "show_extension": { "name": "显示扩展名", "tooltip": "文件名输出是否保留扩展名" },
-      "custom_extension": { "name": "自定义扩展名", "tooltip": "非空时覆盖扩展名输出，无需填写前导点" },
-      "reset_increment": { "name": "重置递增", "tooltip": "从关闭切换到开启时重置该节点的递增计数" },
-      "at_the_end": { "name": "递增到末尾", "tooltip": "increment 模式走完最后一张后重新开始，或停止并提示重置" }
+      "image_list": {
+        "name": "图片列表",
+        "tooltip": "每行一个输入图片路径，由面板维护；非空时优先于文件夹路径"
+      },
+      "max_images": {
+        "name": "最大图片数",
+        "tooltip": "限制参与加载的候选图片数量；0 表示不限制"
+      },
+      "mode": {
+        "name": "加载模式",
+        "tooltip": "batch 合并为批次（内存高）；single 取一张；increment 每次递增一张"
+      },
+      "index": {
+        "name": "序号",
+        "tooltip": "single/increment 的图片序号，从 0 开始；可接循环节点索引"
+      },
+      "folder_path": {
+        "name": "文件夹路径",
+        "tooltip": "输入/输出目录填相对路径；本机磁盘填绝对路径，也可拖入文件夹"
+      },
+      "source": {
+        "name": "来源目录",
+        "tooltip": "input/output 为 ComfyUI 目录；local 为本机绝对路径"
+      },
+      "scan_subfolders": {
+        "name": "包含子文件夹",
+        "tooltip": "递归扫描文件夹内的子目录"
+      },
+      "sort": {
+        "name": "排序方式",
+        "tooltip": "按自然文件名、最新修改优先或最早修改优先排序"
+      },
+      "image_filter": {
+        "name": "图像筛选",
+        "tooltip": "按扩展名筛选：All/JPG/PNG/BMP/GIF/TIFF/WEBP/JPG+PNG"
+      },
+      "pictures": {
+        "name": "已选图片",
+        "tooltip": "文件夹模式下勾选的图片 JSON；留空表示全部图片，由面板维护"
+      },
+      "keep_rgba": {
+        "name": "保留透明通道",
+        "tooltip": "以 RGBA 模式加载图片，关闭时转换为 RGB"
+      },
+      "show_extension": {
+        "name": "显示扩展名",
+        "tooltip": "文件名输出是否保留扩展名"
+      },
+      "custom_extension": {
+        "name": "自定义扩展名",
+        "tooltip": "非空时覆盖扩展名输出，无需填写前导点"
+      },
+      "reset_increment": {
+        "name": "重置递增",
+        "tooltip": "从关闭切换到开启时重置该节点的递增计数"
+      },
+      "at_the_end": {
+        "name": "递增到末尾",
+        "tooltip": "increment 走完最后一张后重新开始，或停止并提示重置"
+      }
     },
     "outputs": {
-      "images": { "name": "图像批次" },
-      "filenames": { "name": "文件名" },
-      "masks": { "name": "透明遮罩" },
-      "metadata": { "name": "元数据" }
+      "images": {
+        "name": "图像"
+      },
+      "filenames": {
+        "name": "名称"
+      },
+      "masks": {
+        "name": "遮罩"
+      },
+      "metadata": {
+        "name": "信息"
+      },
+      "width": {
+        "name": "宽度"
+      },
+      "height": {
+        "name": "高度"
+      }
     }
   },
   "WOSAI_PromptQueue": {
     "display_name": "提示词队列",
     "category": "🟠 WOSAI Studio / 提示词",
-    "description": "从可编辑队列或上游文本列表中按序号选取一条提示词。",
+    "description": "按序号从提示词队列或上游文本列表取一条",
     "inputs": {
-      "prompts_json": { "name": "提示词数据", "tooltip": "由队列面板维护的序列化提示词列表" },
-      "index": { "name": "序号", "tooltip": "提示词序号，从 0 开始" },
-      "prompts": { "name": "上游提示词", "tooltip": "可选上游文本列表；连接后覆盖本地队列" }
+      "prompts_json": {
+        "name": "提示词数据",
+        "tooltip": "由队列面板维护的序列化提示词列表"
+      },
+      "index": {
+        "name": "序号",
+        "tooltip": "队列序号，从 0 开始"
+      },
+      "prompts": {
+        "name": "上游提示词",
+        "tooltip": "可选上游文本列表；连接后覆盖本地队列"
+      }
     },
     "outputs": {
-      "prompt": { "name": "提示词" },
-      "index": { "name": "序号" },
-      "total": { "name": "总数" }
+      "prompt": {
+        "name": "提示词"
+      },
+      "index": {
+        "name": "序号"
+      },
+      "total": {
+        "name": "总数"
+      }
     }
   },
-  "WOSAI_TextList": {
-    "display_name": "文本列表",
+  "WOSAI_BatchPrompt": {
+    "display_name": "批量提示词",
     "category": "🟠 WOSAI Studio / 提示词",
-    "description": "将最多四路上游文本合并为一个文本列表。",
+    "description": "编辑并批量提交提示词，支持间隔、随机顺序与范围控制",
     "inputs": {
-      "text1": { "name": "文本 1" },
-      "text2": { "name": "文本 2" },
-      "text3": { "name": "文本 3" },
-      "text4": { "name": "文本 4" }
+      "prompts_json": {
+        "name": "提示词数据",
+        "tooltip": "由节点面板维护的序列化提示词列表"
+      },
+      "index": {
+        "name": "序号",
+        "tooltip": "当前选中的提示词编号，从 0 开始"
+      },
+      "max_tasks": {
+        "name": "最大任务数",
+        "tooltip": "批量执行时用于防止误提交过多任务，超过时会在面板内确认"
+      },
+      "enhanced_settings": {
+        "name": "增强设置",
+        "tooltip": "可选；连接「批量增强设置」控制执行范围、间隔、续跑编号与随机顺序"
+      },
+      "prompts": {
+        "name": "上游提示词",
+        "tooltip": "一行一条、编号列表、--- 分隔或 JSON 数组；连接后覆盖本地列表"
+      }
     },
     "outputs": {
-      "texts": { "name": "文本列表" }
+      "prompt": {
+        "name": "输出提示词",
+        "tooltip": "当前编号对应的提示词"
+      },
+      "index_label": {
+        "name": "编号",
+        "tooltip": "当前提示词编号（从 1 开始）"
+      }
     }
   },
-  "WOSAI_SplitLines": {
-    "display_name": "按行拆分",
+  "WOSAI_BatchEnhancedSettings": {
+    "display_name": "批量增强设置",
     "category": "🟠 WOSAI Studio / 提示词",
-    "description": "将多行文本拆分为干净的文本列表。",
+    "description": "配置批量提示词的执行范围、间隔、续跑与随机顺序",
     "inputs": {
-      "text": { "name": "文本" },
-      "ignore_empty": { "name": "忽略空行" },
-      "trim": { "name": "去除首尾空白" },
-      "split_escaped_newline": { "name": "拆分转义换行" },
-      "split_html_br": { "name": "拆分 HTML 换行" }
+      "interval_seconds": {
+        "name": "执行间隔时间",
+        "tooltip": "每个任务提交后等待的秒数；0 表示立即提交下一个"
+      },
+      "start_number": {
+        "name": "从指定编号继续",
+        "tooltip": "从第几个编号开始批量执行；1 表示从第一项开始"
+      },
+      "random_order": {
+        "name": "随机编号执行",
+        "tooltip": "在所选范围内随机顺序提交"
+      },
+      "execution_scope": {
+        "name": "执行范围",
+        "tooltip": "只执行批量提示词节点连接出去的流程，或执行整个工作流"
+      }
     },
     "outputs": {
-      "texts": { "name": "文本列表" }
+      "settings": {
+        "name": "增强设置",
+        "tooltip": "传递给「批量提示词」的规范化设置"
+      }
     }
   },
-  "WOSAI_LoadVideoUpload": {
-    "display_name": "加载视频（上传）",
-    "category": "🟠 WOSAI Studio / 视频",
-    "description": "上传本地视频并加载帧、音频以及源视频与加载结果信息。",
+  "WOSAI_BatchSaveImages": {
+    "display_name": "批量保存图片",
+    "category": "🟠 WOSAI Studio / 图像",
+    "description": "批量保存图片到输出子目录，支持命名模板、冲突策略与元数据",
     "inputs": {
-      "video": { "name": "视频", "tooltip": "输入视频文件；可拖拽或点击面板上传" },
-      "force_rate": { "name": "强制帧率", "tooltip": "0 表示保持源帧率" },
-      "custom_width": { "name": "自定义宽度", "tooltip": "0 表示保持源宽度" },
-      "custom_height": { "name": "自定义高度", "tooltip": "0 表示保持源高度" },
-      "frame_load_cap": { "name": "最大加载帧数", "tooltip": "0 表示加载全部帧" },
-      "skip_first_frames": { "name": "跳过开头帧数" },
-      "select_every_nth": { "name": "每 N 帧取一帧" },
-      "preview_fps": { "name": "预览帧率", "tooltip": "无法探测元数据时使用的回退帧率" },
-      "delete_after_load": { "name": "加载后删除", "tooltip": "加载成功后删除上传的视频" }
+      "images": {
+        "name": "图像",
+        "tooltip": "待保存的图像批次"
+      },
+      "output_subfolder": {
+        "name": "输出子目录",
+        "tooltip": "输出目录内的相对子目录；留空时固定策略存根目录、新建策略用 batch"
+      },
+      "naming_mode": {
+        "name": "命名方式",
+        "tooltip": "保持原名 / 加前缀 / 加后缀 / 原名+序号 / 原名+时间戳 / 模板"
+      },
+      "filename_prefix": {
+        "name": "文件名前缀",
+        "tooltip": "命名方式为「添加前缀」时生效"
+      },
+      "filename_suffix": {
+        "name": "文件名后缀",
+        "tooltip": "命名方式为「添加后缀」时生效"
+      },
+      "save_format": {
+        "name": "保存格式",
+        "tooltip": "保持原扩展名，或统一为 PNG/JPG/WebP/BMP/TIFF/GIF"
+      },
+      "quality": {
+        "name": "质量",
+        "tooltip": "仅 JPG 与 WebP 生效，取值 1–100"
+      },
+      "folder_policy": {
+        "name": "文件夹策略",
+        "tooltip": "固定子目录 / 每次新建（加序号） / 每次新建（加时间戳）"
+      },
+      "filename_template": {
+        "name": "文件名模板",
+        "tooltip": "支持 %原文件名% %序号% %date:yyyyMMdd% %宽% %高% %扩展名%；无占位符时作为前缀"
+      },
+      "seq_start": {
+        "name": "序号起始",
+        "tooltip": "序号模式的起始值，默认 1"
+      },
+      "seq_digits": {
+        "name": "序号位数",
+        "tooltip": "序号补零位数，1–8，默认 4"
+      },
+      "conflict_policy": {
+        "name": "同名文件",
+        "tooltip": "自动加序号不覆盖 / 固定子目录下覆盖同名文件"
+      },
+      "embed_workflow": {
+        "name": "嵌入工作流",
+        "tooltip": "写入工作流元数据，可拖回 ComfyUI 还原；不支持 BMP"
+      },
+      "filenames": {
+        "name": "原文件名",
+        "tooltip": "可选；接文件名输出，数量一致时沿用原文件名"
+      }
     },
     "outputs": {
-      "images": { "name": "图像批次" },
-      "frame_count": { "name": "帧数" },
-      "audio": { "name": "音频" },
-      "video_info": { "name": "视频信息" },
-      "vhs_video_info": { "name": "VHS 视频信息" }
+      "save_dir": {
+        "name": "保存目录",
+        "tooltip": "本次实际保存的文件夹绝对路径"
+      },
+      "save_count": {
+        "name": "保存数量",
+        "tooltip": "本次成功保存的图片数量"
+      }
     }
   },
-  "WOSAI_VideoInfo": {
-    "display_name": "视频信息",
-    "category": "🟠 WOSAI Studio / 视频",
-    "description": "将视频加载器输出的源视频与加载结果信息拆分为独立输出。",
+  "WOSAI_ClearCache": {
+    "display_name": "清理缓存",
+    "category": "🟠 WOSAI Studio / 工具",
+    "description": "透传任意输入，并按开关释放模型与执行缓存",
     "inputs": {
-      "video_info": { "name": "视频信息", "tooltip": "连接加载视频（上传）的视频信息输出" }
+      "value": {
+        "name": "任意内容",
+        "tooltip": "任意内容，原样透传给下游"
+      },
+      "clear_cache": {
+        "name": "清除缓存",
+        "tooltip": "释放执行与节点缓存"
+      },
+      "clear_models": {
+        "name": "清除模型",
+        "tooltip": "卸载已加载模型"
+      }
     },
     "outputs": {
-      "source_fps": { "name": "源帧率" },
-      "source_frame_count": { "name": "源总帧数" },
-      "source_duration": { "name": "源时长" },
-      "source_width": { "name": "源宽度" },
-      "source_height": { "name": "源高度" },
-      "loaded_fps": { "name": "加载帧率" },
-      "loaded_frame_count": { "name": "加载帧数" },
-      "loaded_duration": { "name": "加载时长" },
-      "loaded_width": { "name": "加载宽度" },
-      "loaded_height": { "name": "加载高度" }
+      "value": {
+        "name": "任意内容"
+      }
+    }
+  },
+  "WOSAI_TextListDisplay": {
+    "display_name": "批量展示文本",
+    "category": "🟠 WOSAI Studio / 图像",
+    "description": "以卡片列表展示批量文本，支持逐帧拆分、复制与导出",
+    "inputs": {
+      "text": {
+        "name": "文本",
+        "tooltip": "文本或文本列表；批量反推请将反推节点设为「逐帧」模式，否则只输出 1 条"
+      },
+      "filenames": {
+        "name": "文件名",
+        "tooltip": "可选；接批量加载图片的文件名输出，用来标注每条文本来源"
+      },
+      "auto_split": {
+        "name": "自动拆分",
+        "tooltip": "自动按 ====== 第N帧 ====== 拆分逐帧拼接文本"
+      }
+    },
+    "outputs": {
+      "text": {
+        "name": "文本"
+      }
+    }
+  },
+  "WOSAI_QwenTEModelLoader": {
+    "display_name": "千问模型加载器",
+    "category": "🟠 WOSAI Studio / 提示词",
+    "description": "加载本地 Qwen 视觉/文本模型（llama.cpp）",
+    "inputs": {
+      "model_family": {
+        "name": "模型系列",
+        "tooltip": "选择模型架构系列"
+      },
+      "main_model": {
+        "name": "主模型",
+        "tooltip": "主模型文件（models/LLM）；分片 GGUF 只显示第一片"
+      },
+      "mmproj": {
+        "name": "视觉投影",
+        "tooltip": "多模态需要 mmproj；纯文本选「无」"
+      },
+      "enable_thinking": {
+        "name": "启用思考",
+        "tooltip": "开启模型思考模式"
+      },
+      "preserve_thinking": {
+        "name": "保留历史think",
+        "tooltip": "多轮上下文保留历史思考内容"
+      },
+      "n_ctx": {
+        "name": "上下文长度",
+        "tooltip": "对应 llama.cpp 的 n_ctx，默认 8192"
+      },
+      "gpu_layers": {
+        "name": "GPU层数",
+        "tooltip": "-1 尽量使用 GPU；0 为纯 CPU"
+      },
+      "cache_type_k": {
+        "name": "KV缓存K",
+        "tooltip": "K 缓存量化；默认 F16，q8_0 可提速"
+      },
+      "cache_type_v": {
+        "name": "KV缓存V",
+        "tooltip": "V 缓存量化；默认 F16，q8_0 可提速"
+      },
+      "cpu_moe": {
+        "name": "MoE专家上CPU",
+        "tooltip": "仅 Qwen3.6-VL：全部专家权重放到 CPU"
+      },
+      "n_cpu_moe": {
+        "name": "前N层专家上CPU",
+        "tooltip": "仅 Qwen3.6-VL：前 N 层专家放 CPU，开启全部专家时忽略"
+      },
+      "reasoning_effort": {
+        "name": "Qwen3.8推理强度",
+        "tooltip": "xhigh 质量优先、medium 均衡、low 速度优先"
+      },
+      "mtp_enabled": {
+        "name": "MTP推测解码",
+        "tooltip": "纯文本内置 MTP/NextN 加速；加载 mmproj 时自动关闭"
+      },
+      "mtp_draft_tokens": {
+        "name": "MTP草稿token数",
+        "tooltip": "每轮最多草稿 token 数（1-8）"
+      },
+      "flash_attention": {
+        "name": "Flash Attention",
+        "tooltip": "默认不覆盖；开启/关闭强制覆盖"
+      },
+      "mtp_draft_model": {
+        "name": "MTP草稿模型",
+        "tooltip": "仅 Qwen3.8-Flash-Next：外部 MTP 草稿模型"
+      }
+    },
+    "outputs": {
+      "qwen_model": {
+        "name": "Qwen模型"
+      }
+    }
+  },
+  "WOSAI_QwenTEImageInfer": {
+    "display_name": "千问图像推理",
+    "category": "🟠 WOSAI Studio / 提示词",
+    "description": "使用 Qwen 模型进行图像、逐帧、视频或文本推理",
+    "inputs": {
+      "model": {
+        "name": "Qwen模型",
+        "tooltip": "连接 Qwen 模型加载器输出"
+      },
+      "input_mode": {
+        "name": "输入模式",
+        "tooltip": "图片=多图首帧；逐帧=逐帧推理；视频=抽帧推理；文本=仅文字"
+      },
+      "prompt": {
+        "name": "提示词",
+        "tooltip": "用户提示词；文本模式必填"
+      },
+      "system_prompt": {
+        "name": "系统提示词",
+        "tooltip": "系统提示词；文本模式留空用默认助手提示"
+      },
+      "max_frames": {
+        "name": "最多帧数",
+        "tooltip": "视频模式均匀抽取的帧数"
+      },
+      "max_edge": {
+        "name": "最大边长",
+        "tooltip": "输入图等比缩小到最大边长后以 JPEG 90 编码"
+      },
+      "max_tokens": {
+        "name": "最大生成token",
+        "tooltip": "生成长度上限，受上下文与显存约束"
+      },
+      "temperature": {
+        "name": "温度",
+        "tooltip": "采样温度；Qwen3.8 默认自动推荐"
+      },
+      "top_p": {
+        "name": "top_p",
+        "tooltip": "核采样；Qwen3.8 默认自动推荐"
+      },
+      "top_k": {
+        "name": "top_k",
+        "tooltip": "Top-k 采样；Qwen3.8 推荐 20"
+      },
+      "repeat_penalty": {
+        "name": "重复惩罚",
+        "tooltip": "重复惩罚系数"
+      },
+      "frequency_penalty": {
+        "name": "频率惩罚",
+        "tooltip": "频率惩罚系数"
+      },
+      "presence_penalty": {
+        "name": "存在惩罚",
+        "tooltip": "存在惩罚系数"
+      },
+      "seed": {
+        "name": "随机种子",
+        "tooltip": "可用生成后控制固定、递增或随机"
+      },
+      "keep_think": {
+        "name": "保留think块",
+        "tooltip": "开启保留原始思考块；关闭从结果移除"
+      },
+      "auto_unload": {
+        "name": "生成后自动卸载",
+        "tooltip": "生成完成后释放模型显存"
+      },
+      "skill_loader": {
+        "name": "Skill加载器",
+        "tooltip": "可选：接入 Skill加载器输出，注入系统提示词"
+      },
+      "image": {
+        "name": "图片",
+        "tooltip": "主图片输入；多图模式可与后 7 路一起分析"
+      },
+      "image_2": {
+        "name": "图片2",
+        "tooltip": "多图模式附加图片（仅首帧）"
+      },
+      "image_3": {
+        "name": "图片3",
+        "tooltip": "多图模式附加图片（仅首帧）"
+      },
+      "image_4": {
+        "name": "图片4",
+        "tooltip": "多图模式附加图片（仅首帧）"
+      },
+      "image_5": {
+        "name": "图片5",
+        "tooltip": "多图模式附加图片（仅首帧）"
+      },
+      "image_6": {
+        "name": "图片6",
+        "tooltip": "多图模式附加图片（仅首帧）"
+      },
+      "image_7": {
+        "name": "图片7",
+        "tooltip": "多图模式附加图片（仅首帧）"
+      },
+      "image_8": {
+        "name": "图片8",
+        "tooltip": "多图模式附加图片（仅首帧）"
+      }
+    },
+    "outputs": {
+      "text": {
+        "name": "文本"
+      }
+    }
+  },
+  "WOSAI_QwenTEUnload": {
+    "display_name": "千问模型卸载",
+    "category": "🟠 WOSAI Studio / 提示词",
+    "description": "卸载 Qwen 模型并释放显存，透传任意输入",
+    "inputs": {
+      "any_input": {
+        "name": "任意输入",
+        "tooltip": "任意类型输入，卸载后原样输出"
+      }
+    },
+    "outputs": {
+      "any_output": {
+        "name": "任意输出"
+      }
     }
   }
 }

@@ -2,7 +2,7 @@
   "WOSAI_OmniSlider": {
     "display_name": "OmniSlider",
     "category": "🟠 Tools",
-    "description": "Multi-channel slider control, supports float/int/fill style",
+    "description": "Multi-channel slider with float/int/fill outputs",
     "inputs": {
       "active_value": {
         "name": "Active Value",
@@ -10,284 +10,763 @@
       }
     }
   },
-
   "WOSAI_TitleNote": {
     "display_name": "TitleNote",
     "category": "🟠 Canvas",
-    "description": "Canvas text annotation with font/color/background/border-radius styles"
+    "description": "Canvas text note with font, color, background and radius styles"
   },
   "WOSAI_IgnoreGroups": {
     "display_name": "IgnoreGroups",
     "category": "🟠 Canvas",
-    "description": "Batch control node bypass/disable by selecting groups"
+    "description": "Batch bypass/disable nodes by group"
   },
   "WOSAI_SizeSelect": {
     "display_name": "SizeSelect",
     "category": "🟠 Image",
-    "description": "Preset/Manual dual-mode resolution picker, auto 8× alignment",
+    "description": "Preset/custom resolution picker with crop, fit and scale modes",
     "inputs": {
-      "Manual_Mode":      { "name": "Manual Mode",    "tooltip": "off=preset mode  on=manual mode" },
-      "scale_method":     { "name": "Scale Method",   "tooltip": "Crop=center crop to ratio / Scale=uniform scaling by factor" },
-      "scale_multiplier": { "name": "Scale Multiplier","tooltip": "Multiplier when scale_method=Scale, relative to original size" },
-      "Resolution":       { "name": "Resolution",     "tooltip": "Choose a preset resolution" },
-      "Aspect_Ratio":     { "name": "Aspect Ratio",   "tooltip": "Choose the image aspect ratio" },
-      "Custom_Width":     { "name": "Custom Width",   "tooltip": "Custom width (manual mode only)" },
-      "Custom_Height":    { "name": "Custom Height",  "tooltip": "Custom height (manual mode only)" },
-      "image":            { "name": "image",          "tooltip": "Input image (optional, will be resized to target)" },
-      "mask":             { "name": "mask",           "tooltip": "Input mask (optional, will be resized along with image)" },
-      "latent":           { "name": "latent",         "tooltip": "Input latent (optional, will be resized to target)" },
-      "vae":              { "name": "vae",            "tooltip": "VAE model (optional, image will be encoded to latent via VAE)" }
+      "Manual_Mode": {
+        "name": "Manual Mode",
+        "tooltip": "Switch between preset and manual mode"
+      },
+      "scale_method": {
+        "name": "Scale Method",
+        "tooltip": "Crop, fit whole image, scale by multiplier, or match a target edge"
+      },
+      "scale_multiplier": {
+        "name": "Scale Multiplier",
+        "tooltip": "Active in Scale mode, relative to original size"
+      },
+      "Resolution": {
+        "name": "Resolution",
+        "tooltip": "Preset resolution tier"
+      },
+      "Aspect_Ratio": {
+        "name": "Aspect Ratio",
+        "tooltip": "Image aspect ratio"
+      },
+      "Custom_Width": {
+        "name": "Custom Width",
+        "tooltip": "Custom width; also the target edge in edge modes"
+      },
+      "Custom_Height": {
+        "name": "Custom Height",
+        "tooltip": "Custom height; also the target edge for FixedHeight"
+      },
+      "upscale_method": {
+        "name": "Interpolation",
+        "tooltip": "Interpolation algorithm for resizing"
+      },
+      "image": {
+        "name": "image",
+        "tooltip": "Input image (optional, resized to target)"
+      },
+      "mask": {
+        "name": "mask",
+        "tooltip": "Input mask (optional, resized with image)"
+      },
+      "latent": {
+        "name": "latent",
+        "tooltip": "Input latent (optional)"
+      },
+      "vae": {
+        "name": "vae",
+        "tooltip": "VAE model (optional, encodes image to latent)"
+      }
     },
     "outputs": {
-      "image":  { "name": "image" },
-      "mask":   { "name": "mask" },
-      "latent": { "name": "latent" },
-      "width":  { "name": "width" },
-      "height": { "name": "height" }
+      "image": {
+        "name": "image"
+      },
+      "mask": {
+        "name": "mask"
+      },
+      "latent": {
+        "name": "latent"
+      },
+      "width": {
+        "name": "width"
+      },
+      "height": {
+        "name": "height"
+      }
     }
   },
-
   "WOSAI_LogicSwitch": {
     "display_name": "LogicSwitch",
     "category": "🟠 Logic",
-    "description": "Switch output between true_input and false_input by boolean condition; fallback to Default_Input when condition is unconnected",
+    "description": "Switch between two inputs by condition; falls back to default",
     "inputs": {
-      "Default_Input": { "name": "Default Input", "tooltip": "Fallback when condition is unconnected: on=true_input / off=false_input" },
-      "condition":     { "name": "condition",     "tooltip": "Boolean condition; output true_input when True" },
-      "true_input":    { "name": "true_input",    "tooltip": "Output when condition is True" },
-      "false_input":   { "name": "false_input",   "tooltip": "Output when condition is False" }
+      "Default_Input": {
+        "name": "Default Input",
+        "tooltip": "Fallback input when condition is unconnected: on=true_input, off=false_input"
+      },
+      "condition": {
+        "name": "condition",
+        "tooltip": "Boolean condition; output true_input when True"
+      },
+      "true_input": {
+        "name": "true_input",
+        "tooltip": "Output when condition is True"
+      },
+      "false_input": {
+        "name": "false_input",
+        "tooltip": "Output when condition is False"
+      }
     },
     "outputs": {
-      "output": { "name": "output" }
+      "output": {
+        "name": "output"
+      }
     }
   },
   "WOSAI_Selector": {
     "display_name": "Selector",
     "category": "🟠 Logic",
-    "description": "Choose a labelled option and output its zero-based index",
+    "description": "Pick a labelled option and output its zero-based index",
     "inputs": {
-      "selected_index": { "name": "Selected Index" },
-      "labels_json": { "name": "Option Data" },
-      "columns": { "name": "Columns" },
-      "settings_json": { "name": "Appearance Settings" }
+      "selected_index": {
+        "name": "Selected Index"
+      },
+      "labels_json": {
+        "name": "Option Data"
+      },
+      "columns": {
+        "name": "Columns"
+      },
+      "settings_json": {
+        "name": "Appearance Settings"
+      }
     },
-    "outputs": { "index": { "name": "index" } }
+    "outputs": {
+      "index": {
+        "name": "index"
+      }
+    }
   },
   "WOSAI_BooleanSelector": {
     "display_name": "Boolean Selector",
     "category": "🟠 Logic",
-    "description": "Choose False or True with a compact two-button control",
+    "description": "Compact two-button False/True selector",
     "inputs": {
-      "value": { "name": "Value" },
-      "settings_json": { "name": "Appearance Settings" }
+      "value": {
+        "name": "Value"
+      },
+      "settings_json": {
+        "name": "Appearance Settings"
+      }
     },
-    "outputs": { "value": { "name": "value" } }
+    "outputs": {
+      "value": {
+        "name": "value"
+      }
+    }
   },
   "WOSAI_CommonColor": {
     "display_name": "Common Color",
     "category": "🟠 Tools",
-    "description": "Select a common colour preset; its swatch syncs live to the colour picker, or output a custom hexadecimal colour",
+    "description": "Pick a color preset or custom value; outputs integer and HEX",
     "inputs": {
-      "color_name": { "name": "Color Preset", "tooltip": "Choose a preset; select 自定义 to use the custom colour picker" },
-      "custom_color": { "name": "Color Preview", "tooltip": "Click the swatch to open the colour picker; enter a colour in #RRGGBB or #RGB format" }
+      "color_name": {
+        "name": "Color Preset",
+        "tooltip": "Choose a preset; select 自定义 to use the custom colour picker"
+      },
+      "custom_color": {
+        "name": "Color Preview",
+        "tooltip": "Click the swatch to pick, or enter #RRGGBB / #RGB"
+      }
     },
     "outputs": {
-      "color": { "name": "Color", "tooltip": "Integer colour value; connects directly to INT colour inputs such as Empty Image" },
-      "hex": { "name": "HEX", "tooltip": "Colour text in #RRGGBB format" }
+      "color": {
+        "name": "Color",
+        "tooltip": "Integer colour value; connects directly to INT colour inputs such as Empty Image"
+      },
+      "hex": {
+        "name": "HEX",
+        "tooltip": "Colour text in #RRGGBB format"
+      }
     }
-  },
-  "WOSAI_NumberSwitch": {
-    "display_name": "Number Switch",
-    "category": "🟠 Logic",
-    "description": "Route one of several generic inputs by zero-based index",
-    "inputs": { "select": { "name": "Select" } },
-    "outputs": { "output": { "name": "output" } }
-  },
-  "WOSAI_LazyFallback": {
-    "display_name": "Lazy Fallback",
-    "category": "🟠 Logic",
-    "description": "Return primary when present; evaluate fallback only when primary is None",
-    "inputs": {
-      "primary": { "name": "primary" },
-      "fallback": { "name": "fallback" }
-    },
-    "outputs": { "output": { "name": "output" } }
   },
   "WOSAI_PointsEditor": {
     "display_name": "Points Editor",
     "category": "🟠 Image",
-    "description": "Annotate positive points, negative points, and boxes on an image",
+    "description": "Annotate positive/negative points and boxes on an image",
     "inputs": {
-      "image": { "name": "image" },
-      "annotation_json": { "name": "Annotation Data" },
-      "preview_scale": { "name": "Preview Scale" }
+      "image": {
+        "name": "image"
+      },
+      "annotation_json": {
+        "name": "Annotation Data"
+      },
+      "preview_scale": {
+        "name": "Preview Scale"
+      }
     },
     "outputs": {
-      "positive_coords": { "name": "positive coords" },
-      "negative_coords": { "name": "negative coords" },
-      "bboxes": { "name": "boxes" },
-      "frame_index": { "name": "frame index" }
+      "positive_coords": {
+        "name": "positive coords"
+      },
+      "negative_coords": {
+        "name": "negative coords"
+      },
+      "bboxes": {
+        "name": "boxes"
+      },
+      "frame_index": {
+        "name": "frame index"
+      }
     }
   },
   "WOSAI_ImageCompare": {
     "display_name": "Image Compare",
     "category": "🟠 Image",
-    "description": "Compare two images with an interactive split view",
+    "description": "Compare two images with a draggable split line",
     "inputs": {
-      "image_a": { "name": "image A" },
-      "image_b": { "name": "image B" }
-    }
-  },
-  "WOSAI_GetWidget": {
-    "display_name": "Get Widget",
-    "category": "🟠 Tools",
-    "description": "Read one or all serialized widget values from a connected node",
-    "inputs": {
-      "target_output": { "name": "target output" },
-      "widget_name": { "name": "Widget Name" },
-      "include_name": { "name": "Include Name" },
-      "include_extension": { "name": "File Extension" }
-    },
-    "outputs": { "widget_value": { "name": "widget value" } }
-  },
-  "WOSAI_FirstLastFrame": {
-    "display_name": "First / Last Frame",
-    "category": "🟠 Image",
-    "description": "Extract the first and last frame from an image batch",
-    "inputs": { "image": { "name": "image" } },
-    "outputs": {
-      "first_frame": { "name": "first frame" },
-      "last_frame": { "name": "last frame" }
+      "image_a": {
+        "name": "image A"
+      },
+      "image_b": {
+        "name": "image B"
+      }
     }
   },
   "WOSAI_PresetPromptSelector": {
     "display_name": "Preset Manager",
     "category": "🟠 Prompts",
-    "description": "Manage bilingual prompt presets; click a label to output the selected preset.",
+    "description": "Manage bilingual presets; click a label to output it",
     "inputs": {
-      "active_index": { "name": "Active preset", "tooltip": "Selected prompt preset index" },
-      "presets_data": { "name": "Preset data", "tooltip": "Serialized prompt preset data managed by the tab editor" },
-      "prompt_cn": { "name": "Prompt (CN)", "tooltip": "Chinese prompt synchronized from the selected preset" },
-      "prompt_en": { "name": "Prompt (EN)", "tooltip": "English prompt synchronized from the selected preset" }
+      "active_index": {
+        "name": "Active preset",
+        "tooltip": "Selected prompt preset index"
+      },
+      "presets_data": {
+        "name": "Preset data",
+        "tooltip": "Serialized prompt preset data managed by the tab editor"
+      },
+      "prompt_cn": {
+        "name": "Prompt (CN)",
+        "tooltip": "Chinese prompt synchronized from the selected preset"
+      },
+      "prompt_en": {
+        "name": "Prompt (EN)",
+        "tooltip": "English prompt synchronized from the selected preset"
+      }
     },
     "outputs": {
-      "prompt_cn": { "name": "prompt (CN)" },
-      "prompt_en": { "name": "prompt (EN)" }
+      "prompt_cn": {
+        "name": "prompt (CN)"
+      },
+      "prompt_en": {
+        "name": "prompt (EN)"
+      }
     }
   },
   "WOSAI_BatchLoadImages": {
     "display_name": "Batch Load Images",
     "category": "🟠 Image",
-    "description": "Load an uploaded image list or scan an input/output folder with picked subsets, sorting, filtering, subfolders, RGBA/mask, and batch / single / increment modes; outputs images, filenames, mask and metadata.",
+    "description": "Load images from a list or folder; filter, sort and output batch/single/increment",
     "inputs": {
-      "image_list": { "name": "Image list", "tooltip": "One input image path per line, managed by the panel; takes priority over folder path" },
-      "max_images": { "name": "Max images", "tooltip": "Limit candidate images loaded; 0 means no limit" },
-      "mode": { "name": "Mode", "tooltip": "batch loads candidates; single picks by index; increment advances each run" },
-      "index": { "name": "Index", "tooltip": "0-based starting image index in single / increment mode" },
-      "folder_path": { "name": "Folder path", "tooltip": "Folder relative to the selected source directory, e.g. batch_photos" },
-      "source": { "name": "Source", "tooltip": "Read pictures from ComfyUI's input or output directory" },
-      "scan_subfolders": { "name": "Include subfolders", "tooltip": "Recursively scan subdirectories" },
-      "sort": { "name": "Sort order", "tooltip": "Natural file name, newest first, or oldest first" },
-      "image_filter": { "name": "Image filter", "tooltip": "Filter by extension: All / JPG / PNG / BMP / GIF / TIFF / WEBP / JPG+PNG" },
-      "pictures": { "name": "Picked pictures", "tooltip": "JSON list of ticked pictures in folder mode; empty means all pictures, managed by the panel" },
-      "keep_rgba": { "name": "Keep alpha", "tooltip": "Load images as RGBA; converted to RGB when disabled" },
-      "show_extension": { "name": "Show extension", "tooltip": "Keep file extension in filename output" },
-      "custom_extension": { "name": "Custom extension", "tooltip": "Override extension output when non-empty; leading dot is optional" },
-      "reset_increment": { "name": "Reset increment", "tooltip": "Reset this node's increment counter when toggled off to on" },
-      "at_the_end": { "name": "At the end", "tooltip": "In increment mode, restart from the first picture or stop and ask for a reset" }
+      "image_list": {
+        "name": "Image list",
+        "tooltip": "One input image path per line, managed by the panel; takes priority over folder path"
+      },
+      "max_images": {
+        "name": "Max images",
+        "tooltip": "Limit candidate images loaded; 0 means no limit"
+      },
+      "mode": {
+        "name": "Mode",
+        "tooltip": "batch: one memory batch (high memory); single: one image; increment: one per run"
+      },
+      "index": {
+        "name": "Index",
+        "tooltip": "0-based image index for single/increment; accepts loop indices"
+      },
+      "folder_path": {
+        "name": "Folder path",
+        "tooltip": "Relative path for Input/Output, or absolute path for Local disk; drop a folder to fill"
+      },
+      "source": {
+        "name": "Source",
+        "tooltip": "input/output use ComfyUI folders; local uses any absolute path"
+      },
+      "scan_subfolders": {
+        "name": "Include subfolders",
+        "tooltip": "Recursively scan subdirectories"
+      },
+      "sort": {
+        "name": "Sort order",
+        "tooltip": "Natural file name, newest first, or oldest first"
+      },
+      "image_filter": {
+        "name": "Image filter",
+        "tooltip": "Filter by extension: All/JPG/PNG/BMP/GIF/TIFF/WEBP/JPG+PNG"
+      },
+      "pictures": {
+        "name": "Picked pictures",
+        "tooltip": "JSON list of ticked pictures in folder mode; empty means all pictures, managed by the panel"
+      },
+      "keep_rgba": {
+        "name": "Keep alpha",
+        "tooltip": "Load images as RGBA; converted to RGB when disabled"
+      },
+      "show_extension": {
+        "name": "Show extension",
+        "tooltip": "Keep file extension in filename output"
+      },
+      "custom_extension": {
+        "name": "Custom extension",
+        "tooltip": "Override extension output when non-empty; leading dot is optional"
+      },
+      "reset_increment": {
+        "name": "Reset increment",
+        "tooltip": "Reset this node's increment counter when toggled off to on"
+      },
+      "at_the_end": {
+        "name": "At the end",
+        "tooltip": "In increment mode, wrap to the first image or stop and prompt reset"
+      }
     },
     "outputs": {
-      "images": { "name": "images" },
-      "filenames": { "name": "filenames" },
-      "masks": { "name": "masks" },
-      "metadata": { "name": "metadata" }
+      "images": {
+        "name": "images"
+      },
+      "filenames": {
+        "name": "filenames"
+      },
+      "masks": {
+        "name": "masks"
+      },
+      "metadata": {
+        "name": "metadata"
+      },
+      "width": {
+        "name": "width"
+      },
+      "height": {
+        "name": "height"
+      }
     }
   },
   "WOSAI_PromptQueue": {
     "display_name": "Prompt Queue",
     "category": "🟠 Prompts",
-    "description": "Pick one prompt by index from the editable queue or a connected text list.",
+    "description": "Pick one prompt by index from the queue or upstream text list",
     "inputs": {
-      "prompts_json": { "name": "Prompt data", "tooltip": "Serialized prompt list managed by the queue panel" },
-      "index": { "name": "Index", "tooltip": "0-based prompt index" },
-      "prompts": { "name": "Prompts", "tooltip": "Optional upstream text list; overrides the local queue" }
+      "prompts_json": {
+        "name": "Prompt data",
+        "tooltip": "Serialized prompt list managed by the queue panel"
+      },
+      "index": {
+        "name": "Index",
+        "tooltip": "Queue index, starting at 0"
+      },
+      "prompts": {
+        "name": "Prompts",
+        "tooltip": "Optional upstream text list; overrides the local queue"
+      }
     },
     "outputs": {
-      "prompt": { "name": "prompt" },
-      "index": { "name": "index" },
-      "total": { "name": "total" }
+      "prompt": {
+        "name": "prompt"
+      },
+      "index": {
+        "name": "index"
+      },
+      "total": {
+        "name": "total"
+      }
     }
   },
-  "WOSAI_TextList": {
-    "display_name": "Text List",
+  "WOSAI_BatchPrompt": {
+    "display_name": "Batch Prompts",
     "category": "🟠 Prompts",
-    "description": "Merge up to four upstream text inputs into one text list.",
+    "description": "Edit and queue prompts with interval, random order and scope controls",
     "inputs": {
-      "text1": { "name": "Text 1" },
-      "text2": { "name": "Text 2" },
-      "text3": { "name": "Text 3" },
-      "text4": { "name": "Text 4" }
+      "prompts_json": {
+        "name": "Prompt data",
+        "tooltip": "Serialized prompt list maintained by the node panel"
+      },
+      "index": {
+        "name": "Index",
+        "tooltip": "Currently selected prompt index, starting at 0"
+      },
+      "max_tasks": {
+        "name": "Max tasks",
+        "tooltip": "Ask for inline confirmation when a batch exceeds this task count"
+      },
+      "enhanced_settings": {
+        "name": "Enhanced settings",
+        "tooltip": "Optional; connect Batch Enhanced Settings for scope, interval, resume index and random order"
+      },
+      "prompts": {
+        "name": "Upstream prompts",
+        "tooltip": "One per line, numbered list, --- blocks or JSON array; overrides the local list"
+      }
     },
     "outputs": {
-      "texts": { "name": "texts" }
+      "prompt": {
+        "name": "Prompt",
+        "tooltip": "Prompt at the current index"
+      },
+      "index_label": {
+        "name": "Number",
+        "tooltip": "Current prompt number (starting at 1)"
+      }
     }
   },
-  "WOSAI_SplitLines": {
-    "display_name": "Split Lines",
+  "WOSAI_BatchEnhancedSettings": {
+    "display_name": "Batch Enhanced Settings",
     "category": "🟠 Prompts",
-    "description": "Split multiline text into a clean text list.",
+    "description": "Scope, interval, resume index and random order for Batch Prompts",
     "inputs": {
-      "text": { "name": "Text" },
-      "ignore_empty": { "name": "Ignore empty" },
-      "trim": { "name": "Trim" },
-      "split_escaped_newline": { "name": "Split escaped newlines" },
-      "split_html_br": { "name": "Split HTML line breaks" }
+      "interval_seconds": {
+        "name": "Interval (s)",
+        "tooltip": "Seconds to wait after submitting each task; 0 submits the next immediately"
+      },
+      "start_number": {
+        "name": "Start number",
+        "tooltip": "Start batch execution from this 1-based prompt number; 1 starts from the first item"
+      },
+      "random_order": {
+        "name": "Random order",
+        "tooltip": "Shuffle the submission order within the selected range"
+      },
+      "execution_scope": {
+        "name": "Execution scope",
+        "tooltip": "Only run the line connected to the batch prompt node, or run the whole workflow"
+      }
     },
     "outputs": {
-      "texts": { "name": "texts" }
+      "settings": {
+        "name": "Enhanced settings",
+        "tooltip": "Normalized settings passed to Batch Prompts"
+      }
     }
   },
-  "WOSAI_LoadVideoUpload": {
-    "display_name": "Load Video (Upload)",
-    "category": "🟠 Video",
-    "description": "Upload a local video and load frames, audio, and source/loaded video info.",
+  "WOSAI_BatchSaveImages": {
+    "display_name": "Batch Save Images",
+    "category": "🟠 Image",
+    "description": "Save image batches with naming templates, policies and metadata",
     "inputs": {
-      "video": { "name": "Video", "tooltip": "Input video file; drop or click the panel to upload" },
-      "force_rate": { "name": "Force FPS", "tooltip": "0 keeps source FPS" },
-      "custom_width": { "name": "Custom width", "tooltip": "0 keeps source width" },
-      "custom_height": { "name": "Custom height", "tooltip": "0 keeps source height" },
-      "frame_load_cap": { "name": "Frame load cap", "tooltip": "0 loads all frames" },
-      "skip_first_frames": { "name": "Skip first frames" },
-      "select_every_nth": { "name": "Select every Nth" },
-      "preview_fps": { "name": "Preview FPS", "tooltip": "Used when probing metadata is unavailable" },
-      "delete_after_load": { "name": "Delete after load", "tooltip": "Delete uploaded video after successful load" }
+      "images": {
+        "name": "images",
+        "tooltip": "Image batch to save"
+      },
+      "output_subfolder": {
+        "name": "Output subfolder",
+        "tooltip": "Subfolder inside output; empty uses root for fixed policy or batch for new-folder policies"
+      },
+      "naming_mode": {
+        "name": "Naming mode",
+        "tooltip": "Keep / prefix / suffix / name+number / name+timestamp / template"
+      },
+      "filename_prefix": {
+        "name": "Filename prefix",
+        "tooltip": "Used when the naming mode adds a prefix"
+      },
+      "filename_suffix": {
+        "name": "Filename suffix",
+        "tooltip": "Used when the naming mode adds a suffix"
+      },
+      "save_format": {
+        "name": "Save format",
+        "tooltip": "Keep original extension, or convert to PNG/JPG/WebP/BMP/TIFF/GIF"
+      },
+      "quality": {
+        "name": "Quality",
+        "tooltip": "Only applies to JPG and WebP, 1–100"
+      },
+      "folder_policy": {
+        "name": "Folder policy",
+        "tooltip": "Fixed subfolder, new numbered folder, or new timestamped folder"
+      },
+      "filename_template": {
+        "name": "Filename template",
+        "tooltip": "Tokens: %原文件名% %序号% %date:yyyyMMdd% %宽% %高% %扩展名%; plain text acts as prefix"
+      },
+      "seq_start": {
+        "name": "Sequence start",
+        "tooltip": "First sequence number for sequence modes, default 1"
+      },
+      "seq_digits": {
+        "name": "Sequence digits",
+        "tooltip": "Zero padding digits for sequence numbers, 1–8, default 4"
+      },
+      "conflict_policy": {
+        "name": "Duplicate files",
+        "tooltip": "Add a number to duplicates, or overwrite existing files in a fixed subfolder"
+      },
+      "embed_workflow": {
+        "name": "Embed workflow",
+        "tooltip": "Write workflow metadata for ComfyUI reload; BMP unsupported"
+      },
+      "filenames": {
+        "name": "Source filenames",
+        "tooltip": "Optional; connect filenames to keep original names when counts match"
+      }
     },
     "outputs": {
-      "images": { "name": "images" },
-      "frame_count": { "name": "frame count" },
-      "audio": { "name": "audio" },
-      "video_info": { "name": "video info" },
-      "vhs_video_info": { "name": "vhs video info" }
+      "save_dir": {
+        "name": "Save folder",
+        "tooltip": "Absolute path of the folder actually used for this run"
+      },
+      "save_count": {
+        "name": "Saved count",
+        "tooltip": "Number of images successfully saved in this run"
+      }
     }
   },
-  "WOSAI_VideoInfo": {
-    "display_name": "Video Info",
-    "category": "🟠 Video",
-    "description": "Split source and loaded video metadata from the video loader into outputs.",
+  "WOSAI_ClearCache": {
+    "display_name": "Clear Cache",
+    "category": "🟠 Tools",
+    "description": "Pass any input through and release models or cache by switch",
     "inputs": {
-      "video_info": { "name": "Video info", "tooltip": "Connect Load Video (Upload) video_info output" }
+      "value": {
+        "name": "value",
+        "tooltip": "Any value, passed through unchanged"
+      },
+      "clear_cache": {
+        "name": "Clear cache",
+        "tooltip": "Free the execution and node cache"
+      },
+      "clear_models": {
+        "name": "Clear models",
+        "tooltip": "Unload the loaded models"
+      }
     },
     "outputs": {
-      "source_fps": { "name": "source fps" },
-      "source_frame_count": { "name": "source frame count" },
-      "source_duration": { "name": "source duration" },
-      "source_width": { "name": "source width" },
-      "source_height": { "name": "source height" },
-      "loaded_fps": { "name": "loaded fps" },
-      "loaded_frame_count": { "name": "loaded frame count" },
-      "loaded_duration": { "name": "loaded duration" },
-      "loaded_width": { "name": "loaded width" },
-      "loaded_height": { "name": "loaded height" }
+      "value": {
+        "name": "value"
+      }
+    }
+  },
+  "WOSAI_TextListDisplay": {
+    "display_name": "Text List Display",
+    "category": "🟠 Image",
+    "description": "Show batch texts as cards with frame splitting, copy and TXT export",
+    "inputs": {
+      "text": {
+        "name": "Text",
+        "tooltip": "Text or text list; for batch reverse-prompt set the interrogator to frame mode or only one entry is produced"
+      },
+      "filenames": {
+        "name": "Filenames",
+        "tooltip": "Optional; connect the batch loader filenames output to label each text source"
+      },
+      "auto_split": {
+        "name": "Auto split",
+        "tooltip": "Auto-split joined frame text by ====== frame N ====== headers"
+      }
+    },
+    "outputs": {
+      "text": {
+        "name": "Text"
+      }
+    }
+  },
+  "WOSAI_QwenTEModelLoader": {
+    "display_name": "Qwen llama TE Loader",
+    "category": "🟠 Prompts",
+    "description": "Load a local Qwen vision/text model via llama.cpp",
+    "inputs": {
+      "model_family": {
+        "name": "Model family",
+        "tooltip": "Select the model architecture family"
+      },
+      "main_model": {
+        "name": "Main model",
+        "tooltip": "Main model file in models/LLM; split GGUF shows the first shard"
+      },
+      "mmproj": {
+        "name": "Vision projector",
+        "tooltip": "mmproj is required for multimodal; choose None for text-only"
+      },
+      "enable_thinking": {
+        "name": "Enable thinking",
+        "tooltip": "Enable model thinking mode"
+      },
+      "preserve_thinking": {
+        "name": "Preserve thinking",
+        "tooltip": "Keep previous thinking blocks in context"
+      },
+      "n_ctx": {
+        "name": "Context length",
+        "tooltip": "llama.cpp n_ctx, default 8192"
+      },
+      "gpu_layers": {
+        "name": "GPU layers",
+        "tooltip": "-1 offloads as much as possible; 0 runs on CPU"
+      },
+      "cache_type_k": {
+        "name": "KV cache K",
+        "tooltip": "K cache quantization; default F16, q8_0 can be faster"
+      },
+      "cache_type_v": {
+        "name": "KV cache V",
+        "tooltip": "V cache quantization; default F16, q8_0 can be faster"
+      },
+      "cpu_moe": {
+        "name": "MoE experts on CPU",
+        "tooltip": "Qwen3.6-VL only: keep all expert weights on CPU"
+      },
+      "n_cpu_moe": {
+        "name": "First N layers on CPU",
+        "tooltip": "Qwen3.6-VL only: keep first N layers on CPU; ignored when all experts use CPU"
+      },
+      "reasoning_effort": {
+        "name": "Qwen3.8 reasoning effort",
+        "tooltip": "xhigh quality, medium balanced, low speed"
+      },
+      "mtp_enabled": {
+        "name": "MTP decoding",
+        "tooltip": "Text-only embedded MTP/NextN acceleration; auto-off with mmproj"
+      },
+      "mtp_draft_tokens": {
+        "name": "MTP draft tokens",
+        "tooltip": "Maximum draft tokens per step (1-8)"
+      },
+      "flash_attention": {
+        "name": "Flash Attention",
+        "tooltip": "Default keeps runtime setting; on/off overrides"
+      },
+      "mtp_draft_model": {
+        "name": "MTP draft model",
+        "tooltip": "Qwen3.8-Flash-Next only: external MTP draft model"
+      }
+    },
+    "outputs": {
+      "qwen_model": {
+        "name": "Qwen model"
+      }
+    }
+  },
+  "WOSAI_QwenTEImageInfer": {
+    "display_name": "Qwen llama TE Infer",
+    "category": "🟠 Prompts",
+    "description": "Run Qwen image, per-frame, video or text inference",
+    "inputs": {
+      "model": {
+        "name": "Qwen model",
+        "tooltip": "Connect the Qwen model loader output"
+      },
+      "input_mode": {
+        "name": "Input mode",
+        "tooltip": "Image: first frame of each image port; Frames: every frame; Video: sampled frames; Text: text only"
+      },
+      "prompt": {
+        "name": "Prompt",
+        "tooltip": "User prompt; required in text mode"
+      },
+      "system_prompt": {
+        "name": "System prompt",
+        "tooltip": "System prompt; empty text mode uses the default assistant prompt"
+      },
+      "max_frames": {
+        "name": "Max frames",
+        "tooltip": "Uniformly sampled frames in video mode"
+      },
+      "max_edge": {
+        "name": "Max edge",
+        "tooltip": "Resize input to this edge, then encode as JPEG quality 90"
+      },
+      "max_tokens": {
+        "name": "Max output tokens",
+        "tooltip": "Output token limit, bounded by context and memory"
+      },
+      "temperature": {
+        "name": "Temperature",
+        "tooltip": "Sampling temperature; Qwen3.8 auto-recommends defaults"
+      },
+      "top_p": {
+        "name": "top_p",
+        "tooltip": "Nucleus sampling; Qwen3.8 auto-recommends defaults"
+      },
+      "top_k": {
+        "name": "top_k",
+        "tooltip": "Top-k sampling; Qwen3.8 recommends 20"
+      },
+      "repeat_penalty": {
+        "name": "Repeat penalty",
+        "tooltip": "Repeat penalty coefficient"
+      },
+      "frequency_penalty": {
+        "name": "Frequency penalty",
+        "tooltip": "Frequency penalty coefficient"
+      },
+      "presence_penalty": {
+        "name": "Presence penalty",
+        "tooltip": "Presence penalty coefficient"
+      },
+      "seed": {
+        "name": "Seed",
+        "tooltip": "Use generate-after controls to fix, step or randomize"
+      },
+      "keep_think": {
+        "name": "Keep think block",
+        "tooltip": "On keeps raw thinking blocks; off removes them from the result"
+      },
+      "auto_unload": {
+        "name": "Auto unload",
+        "tooltip": "Unload the model after generation to free memory"
+      },
+      "skill_loader": {
+        "name": "Skill loader",
+        "tooltip": "Optional Skill loader output injected into the system prompt"
+      },
+      "image": {
+        "name": "Image",
+        "tooltip": "Main image; image mode combines it with later ports"
+      },
+      "image_2": {
+        "name": "Image 2",
+        "tooltip": "Additional image for image mode (first frame only)"
+      },
+      "image_3": {
+        "name": "Image 3",
+        "tooltip": "Additional image for image mode (first frame only)"
+      },
+      "image_4": {
+        "name": "Image 4",
+        "tooltip": "Additional image for image mode (first frame only)"
+      },
+      "image_5": {
+        "name": "Image 5",
+        "tooltip": "Additional image for image mode (first frame only)"
+      },
+      "image_6": {
+        "name": "Image 6",
+        "tooltip": "Additional image for image mode (first frame only)"
+      },
+      "image_7": {
+        "name": "Image 7",
+        "tooltip": "Additional image for image mode (first frame only)"
+      },
+      "image_8": {
+        "name": "Image 8",
+        "tooltip": "Additional image for image mode (first frame only)"
+      }
+    },
+    "outputs": {
+      "text": {
+        "name": "Text"
+      }
+    }
+  },
+  "WOSAI_QwenTEUnload": {
+    "display_name": "Qwen llama TE Unload",
+    "category": "🟠 Prompts",
+    "description": "Unload the Qwen model to free memory; passes any input through",
+    "inputs": {
+      "any_input": {
+        "name": "Any input",
+        "tooltip": "Any value passed through unchanged after unloading"
+      }
+    },
+    "outputs": {
+      "any_output": {
+        "name": "Any output"
+      }
     }
   }
 }

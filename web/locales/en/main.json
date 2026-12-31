@@ -1,17 +1,1 @@
-{
-    "settingsCategories": {
-        "WOSAI Custom": "WOSAI Custom",
-        "Run Highlight": "Run Highlight",
-        "OmniSlider": "OmniSlider",
-        "Highlight Border": "Highlight Border",
-        "Glow Color": "Glow Color",
-        "Runtime Display": "Runtime Display",
-        "Time Color": "Time Color",
-        "Time Background Opacity": "Time BG Opacity",
-        "Time Shadow Opacity": "Time Shadow Opacity",
-        "Show Floating Ball": "Show Floating Ball",
-        "Hold Mode": "Hold Mode",
-        "Copyright": "About WOSAI",
-        "Max Slider Count": "Max Sliders"
-    }
-}
+{}

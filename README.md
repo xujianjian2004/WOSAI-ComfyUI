@@ -1,6 +1,6 @@
 # WOSAI-ComfyUI
 
-WOSAI-ComfyUI v2.1.18 是穿山阅海维护的 ComfyUI 节点与画布增强扩展。它提供 21 个后端节点，以及配色、布局、连线、收藏、运行高亮和画布面板等前端增强能力。
+WOSAI-ComfyUI v2.1.24 是穿山阅海维护的 ComfyUI 节点与画布增强扩展。它提供 21 个后端节点，以及配色、布局、连线、收藏、运行高亮和画布面板等前端增强能力。
 
 ## 界面预览
 
@@ -52,19 +52,19 @@ git clone https://github.com/xujianjian2004/WOSAI-ComfyUI.git
 | `WOSAI_Selector` | 逻辑 | 可编辑标签按钮选择器，输出从零开始的整数序号。 |
 | `WOSAI_BooleanSelector` | 逻辑 | 使用紧凑双按钮选择并输出布尔值。 |
 | `WOSAI_CommonColor` | 工具 | 提供 46 个随中英文界面本地化的常用颜色预设（含 WOSAI 品牌与语义色）和自定义取色器；输出可直连空图像颜色的整数值，以及规范化的 `#RRGGBB` 字符串。 |
-| `WOSAI_NumberSwitch` | 逻辑 | 按整数序号路由任意类型输入；Nodes 2.0 使用原生 Autogrow 动态端口。 |
-| `WOSAI_LazyFallback` | 逻辑 | 主输入存在时跳过回退上游；仅当主输入为 `None` 时计算并输出回退输入。 |
 | `WOSAI_PointsEditor` | 图像 | 在批次图像上标注正向点、负向点与矩形框，输出原图像素坐标和帧序号。 |
 | `WOSAI_ImageCompare` | 图像 | 使用交互式分割线对比两张图像。 |
-| `WOSAI_FirstLastFrame` | 图像 | 从图像批次中提取第一帧与最后一帧。 |
-| `WOSAI_GetWidget` | 工具 | 读取已连接目标节点的指定控件或全部控件值。 |
 | `WOSAI_PresetPromptSelector` | 提示词 | 中英文提示词预设管理；默认显示 6 个预设，支持分页、重命名、导入、导出、清空和单条/全部输出切换。 |
-| `WOSAI_BatchLoadImages` | 图像 | 支持上传列表或扫描 input/output 文件夹，含目录浏览、勾选子集、自然/时间排序、格式筛选、子目录、RGBA 与遮罩；输出图像、文件名、透明遮罩与元数据。 |
+| `WOSAI_BatchLoadImages` | 图像 | 支持上传列表或扫描 input/output 文件夹，来源可选「本机磁盘」访问任意盘符的绝对路径，文件夹路径支持拖入文件夹识别（优先读取 Electron/file URI 完整路径；桌面文件夹按名称反查真实桌面目录并直接以本机路径扫描；其余无法读取路径时自动递归读取文件夹并复制到输入目录加载），含目录浏览、勾选子集、自然/时间排序、格式筛选、子目录、RGBA 与遮罩；输出图像、文件名、透明遮罩与元数据。批量模式会把选中图片统一到出现最多的尺寸（等比缩放 + 居中填充），尺寸不一致不再报错。 |
 | `WOSAI_PromptQueue` | 提示词 | 面板维护提示词队列，支持新增、导入 TXT/文件夹与拖拽拆分，逐条或当前入队；也可接上游文本列表按序号取词。 |
-| `WOSAI_TextList` | 提示词 | 合并最多四路上游文本为一个文本列表。 |
-| `WOSAI_SplitLines` | 提示词 | 将多行文本按行拆分为文本列表，支持忽略空行、去空白、转义换行与 HTML 换行。 |
-| `WOSAI_LoadVideoUpload` | 视频 | 上传本地视频并解码为图像批次、音频与视频信息，支持帧率/尺寸/裁剪范围与加载后删除上传文件。 |
-| `WOSAI_VideoInfo` | 视频 | 将视频加载器的源视频与加载结果元数据拆分为独立输出。 |
+| `WOSAI_BatchPrompt` | 提示词 | 可编辑提示词卡片网格：支持批量执行、单选执行、新增/移动/删除卡片、文本追加/替换导入、按行与 TXT 文件夹导入、清空、停止执行及撤销；输出当前提示词与编号，支持上游 `prompts` 覆盖与最大任务数内联确认。 |
+| `WOSAI_BatchEnhancedSettings` | 提示词 | 批量增强设置输出：执行间隔时间、从指定编号继续、随机编号执行与执行范围（只执行当前线/执行整个工作流），连接批量提示词后控制提交顺序与工作流裁剪。 |
+| `WOSAI_BatchSaveImages` | 图像 | 把图像批次保存到输出目录内的子目录；支持保持原文件名/前缀/后缀/原名+序号/原名+时间戳/自定义模板（`%原文件名% %序号% %date:yyyyMMdd% %宽% %高% %扩展名%`），文件夹策略（固定/新建序号/新建时间戳）、同名文件策略（加序号/覆盖）、格式转换与质量、工作流信息嵌入（PNG/JPG/WebP/GIF/TIFF，BMP 跳过），可接批量加载图片的文件名输出沿用原文件名；输出本次实际保存目录（绝对路径）与保存数量。 |
+| `WOSAI_ClearCache` | 工具 | 任意内容透传，按开关释放已加载模型与执行缓存（与原生 `/free` 同一套队列标志位）。 |
+| `WOSAI_TextListDisplay` | 图像 | 批量展示文本：把批量文本逐条显示为可滚动卡片列表，面板高度随内容自适应；自动拆分 QwenTE 逐帧拼接文本（`====== 第N帧 ======`，反推节点需设为「逐帧」模式才会输出多条），可选接入批量加载图片的文件名标注来源，支持单条/全部复制与导出 TXT。 |
+| `WOSAI_QwenTEModelLoader` | 提示词 | 基于 llama.cpp 加载本地 Qwen3-VL / Qwen3.5-VL / Qwen3.6-VL / Qwen3.8-VL / Qwen3.8-Flash-Next 模型（models/LLM）；支持 mmproj、思考模式、上下文、GPU 层数、KV 缓存量化、MoE 专家上 CPU、推理强度、MTP 推测解码与 Flash Attention；输出 `qwen_model`。 |
+| `WOSAI_QwenTEImageInfer` | 提示词 | 使用已加载 Qwen 模型推理，支持图片（最多 8 路多图）、逐帧、视频抽帧与纯文本模式；可配置帧数、最大边长、生成参数、种子、保留 think 块与生成后自动卸载；可选接入 Skill 加载器，输出 `text`。 |
+| `WOSAI_QwenTEUnload` | 提示词 | 卸载 Qwen 模型并释放显存，任意输入原样透传。 |
 
 ### SizeSelect
 
@@ -81,6 +81,23 @@ git clone https://github.com/xujianjian2004/WOSAI-ComfyUI.git
 - `condition`（可选）：为 True 时输出 `true_input`，为 False 时输出 `false_input`。
 - `Default_Input`（开关）：当 `condition` 未连接时，决定回落到 `true_input`（开）还是 `false_input`（关）。
 - 某一路输入缺失时按逻辑返回另一路或 `None`，便于做条件短路与缺省兜底。
+
+### BatchPrompt / BatchEnhancedSettings
+
+- 批量提示词把卡片内容保存到 `prompts_json`，`index` 输出当前选中的提示词与 1 起始编号；空卡片保留槽位但不参与后端索引。
+- 文本导入支持逐行、编号/项目符号列表、`---` 分段、代码围栏与 JSON 数组/对象，条目上限 512、单条长度上限 65536，超出自动截断并提示。
+- 批量执行按「从指定编号继续」过滤、按「随机编号执行」打乱顺序；超过最大任务数时只在面板内联确认，不使用浏览器原生弹窗。
+- 批量增强设置控制提交间隔、续跑编号、随机顺序与执行范围；只执行当前线时仅保留提示词节点、下游节点及其上游祖先。
+- 停止执行会清除已提交与尚未执行的队列任务；删除、清空与替换导入支持撤销，界面文案随 ComfyUI 语言即时切换。
+
+### QwenTE
+
+- 从 `comfyUI-llama-TE` 迁移图像推理及其依赖：模型加载器、图像推理、卸载模型；模型类型为 `WOSAI_QWEN_TE_MODEL`，与原插件并存不冲突。
+- 模型文件放在 `models/LLM` 根目录内，加载前校验路径穿越与符号链接逃逸；分片 GGUF 只显示第一片并校验分片完整性。
+- 图像推理输入模式内部值 `image` / `frames` / `video` / `text`，界面随中英文切换显示；逐帧模式按 `====== 第N帧 ======` 拼接，多个图片端口在图片模式只取各自首帧。
+- 可选 `skill_loader` 端口兼容原插件 `QWEN_TE_SKILL` 输出；未安装 Skill 加载器节点时可不连接。
+- Qwen3.8 系列未手动改动采样时自动使用推荐参数，推理强度可选 `xhigh` / `medium` / `low`；MTP 在 WOSAI 中以开关 `mtp_enabled` 表示。
+- 依赖 Python 包 `llama-cpp-python`；使用新节点需重启 ComfyUI，前端选项文案需硬刷新页面。
 
 ## 前端增强功能
 
@@ -119,6 +136,7 @@ git clone https://github.com/xujianjian2004/WOSAI-ComfyUI.git
 | `/api/wosai/device_info` | GET | 读取已脱敏的运行环境、硬件和路径状态。 |
 | `/api/wosai/device_info/open_path` | POST | 打开设备面板中已登记的目录；拒绝显式跨站请求。 |
 | `/api/wosai/probe_image_size` | GET | 探测 ComfyUI 输入目录中的图片尺寸，供 SizeSelect 前端兜底使用。 |
+| `/api/wosai/batch_save/open_output` | POST | 打开批量保存图片节点当前设置的输出子目录；拒绝显式跨站请求，且只允许输出目录内的路径。 |
 
 服务端接口不可用时，前端会对相应功能降级处理。
 
@@ -132,7 +150,6 @@ git clone https://github.com/xujianjian2004/WOSAI-ComfyUI.git
 ### Nodes 2.0
 
 - `SizeSelect` 在可用时注册 Nodes 2.0 V3 Schema；旧版环境保留 V1 节点定义。
-- `NumberSwitch` 使用原生 Autogrow 动态端口。
 
 ### Classic 画布
 
