@@ -1,0 +1,423 @@
+/* WOSAI Batch Prompt / Batch Enhanced Settings panels. */
+
+.wosai-bp-panel,
+.wosai-bp-settings-panel {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: var(--ws-gap);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ws-gap-sm);
+  overflow: hidden;
+  background: var(--ws-surface-2);
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius-lg);
+  color: var(--ws-text);
+  font-family: var(--ws-font-family);
+  font-size: var(--ws-text-base);
+  line-height: 1.4;
+  pointer-events: auto;
+}
+
+.wosai-bp-panel {
+  min-height: var(--ws-bp-panel-min-height);
+}
+
+.wosai-bp-panel *,
+.wosai-bp-panel *::before,
+.wosai-bp-panel *::after,
+.wosai-bp-settings-panel *,
+.wosai-bp-settings-panel *::before,
+.wosai-bp-settings-panel *::after {
+  box-sizing: border-box;
+}
+
+.wosai-bp-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ws-gap-xs);
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.wosai-bp-bar {
+  padding: var(--ws-gap-xs);
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius-md);
+  background: var(--ws-surface);
+}
+
+.wosai-bp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ws-gap-xs);
+  min-height: var(--ws-btn-h-xs);
+  padding: var(--ws-btn-padding-sm);
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-surface-raised);
+  color: var(--ws-text);
+  font-family: var(--ws-font-family);
+  font-size: var(--ws-text-base);
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.wosai-bp-btn:hover:not(:disabled) {
+  border-color: var(--ws-accent);
+  background: var(--ws-surface-raised-2);
+}
+
+.wosai-bp-btn:focus-visible,
+.wosai-bp-number:focus-visible,
+.wosai-bp-textarea:focus-visible,
+.wosai-bp-import-input:focus-visible,
+.wosai-bp-checkbox:focus-visible {
+  outline: none;
+  box-shadow: var(--ws-focus-ring);
+}
+
+.wosai-bp-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.wosai-bp-btn-primary {
+  border-color: var(--ws-accent);
+  background: var(--ws-accent-dim);
+  color: var(--ws-accent);
+}
+
+.wosai-bp-btn-primary:hover:not(:disabled) {
+  background: var(--ws-accent);
+  color: var(--ws-bg);
+}
+
+.wosai-bp-btn-success {
+  border-color: var(--ws-syntax-complete);
+  background: color-mix(in srgb, var(--ws-syntax-complete) 12%, transparent);
+  color: var(--ws-syntax-complete);
+}
+
+.wosai-bp-btn-success:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ws-syntax-complete) 24%, transparent);
+}
+
+.wosai-bp-btn-danger {
+  border-color: var(--ws-danger);
+  background: var(--ws-danger-bg);
+  color: var(--ws-danger);
+}
+
+.wosai-bp-btn-warning {
+  border-color: var(--ws-warning);
+  background: color-mix(in srgb, var(--ws-warning) 12%, transparent);
+  color: var(--ws-warning);
+}
+
+.wosai-bp-btn-small {
+  min-height: var(--ws-btn-h-xs);
+  padding: var(--ws-btn-padding-sm);
+  font-size: var(--ws-text-sm);
+}
+
+.wosai-bp-arrow {
+  min-width: var(--ws-btn-h-xs);
+  padding: var(--ws-gap-xs);
+  font-size: var(--ws-text-base);
+  line-height: 1;
+}
+
+.wosai-bp-import-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ws-gap-xs);
+  padding: var(--ws-gap);
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius-md);
+  background: var(--ws-surface);
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.wosai-bp-import-input {
+  width: 100%;
+  min-height: var(--ws-bp-import-textarea-min-height);
+  max-height: var(--ws-bp-import-textarea-max-height);
+  padding: var(--ws-gap-sm);
+  resize: vertical;
+  border: var(--ws-border-width-thin) solid var(--ws-input-border);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-input-bg);
+  color: var(--ws-text);
+  font-family: var(--ws-font-family);
+  font-size: var(--ws-text-base);
+  line-height: 1.5;
+}
+
+.wosai-bp-import-input::placeholder,
+.wosai-bp-textarea::placeholder {
+  color: var(--ws-text-placeholder);
+}
+
+.wosai-bp-hidden {
+  display: none !important;
+}
+
+.wosai-bp-limit {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ws-gap-xs);
+  color: var(--ws-text-secondary);
+  font-size: var(--ws-text-sm);
+  white-space: nowrap;
+}
+
+.wosai-bp-number {
+  width: var(--ws-bp-number-width);
+  height: var(--ws-btn-h-xs);
+  padding: 0 var(--ws-gap-xs);
+  border: var(--ws-border-width-thin) solid var(--ws-input-border);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-input-bg);
+  color: var(--ws-text);
+  font-family: var(--ws-font-family);
+  font-size: var(--ws-text-base);
+  font-variant-numeric: tabular-nums;
+}
+
+.wosai-bp-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--ws-text-secondary);
+  font-size: var(--ws-text-sm);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.wosai-bp-status {
+  flex: 0 0 auto;
+  min-height: var(--ws-bp-status-min-height);
+  padding: var(--ws-gap-xs) var(--ws-gap-sm);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-surface);
+  color: var(--ws-text-secondary);
+  font-size: var(--ws-text-sm);
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.wosai-bp-status[data-tone="warning"] {
+  color: var(--ws-warning);
+}
+
+.wosai-bp-status[data-tone="error"] {
+  color: var(--ws-danger);
+}
+
+.wosai-bp-status[data-tone="success"] {
+  color: var(--ws-syntax-complete);
+}
+
+.wosai-bp-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ws-gap-sm);
+  padding: var(--ws-gap);
+  border: var(--ws-border-width-thin) solid var(--ws-warning);
+  border-radius: var(--ws-radius-md);
+  background: color-mix(in srgb, var(--ws-warning) 10%, transparent);
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.wosai-bp-confirm-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--ws-text);
+  font-size: var(--ws-text-sm);
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.wosai-bp-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--ws-bp-card-min-width), 1fr));
+  gap: var(--ws-gap);
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--ws-gap-2xs);
+  scrollbar-width: thin;
+  scrollbar-color: var(--ws-border) transparent;
+}
+
+.wosai-bp-empty {
+  grid-column: 1 / -1;
+  padding: var(--ws-gap-lg);
+  border: var(--ws-border-width-thin) dashed var(--ws-border);
+  border-radius: var(--ws-radius-md);
+  color: var(--ws-text-muted);
+  font-size: var(--ws-text-sm);
+  text-align: center;
+}
+
+.wosai-bp-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: var(--ws-bp-card-min-height);
+  padding: var(--ws-gap-sm);
+  gap: var(--ws-gap-xs);
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius-md);
+  background: var(--ws-surface);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.wosai-bp-card:hover {
+  border-color: var(--ws-border-accent);
+}
+
+.wosai-bp-card.is-active {
+  border-color: var(--ws-accent);
+  background: var(--ws-accent-dim);
+}
+
+.wosai-bp-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ws-gap-2xs);
+  min-height: var(--ws-bp-card-head-min-height);
+  flex: 0 0 auto;
+}
+
+.wosai-bp-index {
+  color: var(--ws-accent);
+  font-size: var(--ws-text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  margin-right: auto;
+}
+
+.wosai-bp-textarea {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: var(--ws-bp-card-textarea-min-height);
+  padding: var(--ws-gap-sm);
+  resize: none;
+  border: 0;
+  border-radius: var(--ws-radius-sm);
+  background: transparent;
+  color: var(--ws-text);
+  font-family: var(--ws-font-family);
+  font-size: var(--ws-text-base);
+  line-height: 1.5;
+  outline: none;
+  pointer-events: auto;
+}
+
+.wosai-bp-textarea:focus-visible {
+  box-shadow: var(--ws-focus-ring);
+}
+
+.wosai-bp-settings-panel {
+  padding: var(--ws-gap-md);
+  gap: var(--ws-gap);
+}
+
+.wosai-bp-setting-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ws-gap);
+  min-width: 0;
+  flex: 0 0 auto;
+}
+
+.wosai-bp-setting-label {
+  flex: 0 0 var(--ws-bp-settings-label-width);
+  width: var(--ws-bp-settings-label-width);
+  color: var(--ws-text-secondary);
+  font-size: var(--ws-text-base);
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.wosai-bp-setting-row .wosai-bp-number {
+  width: var(--ws-bp-number-width);
+  height: var(--ws-btn-h-sm);
+}
+
+.wosai-bp-checkbox {
+  width: var(--ws-bp-checkbox-size);
+  height: var(--ws-bp-checkbox-size);
+  margin: 0;
+  accent-color: var(--ws-accent);
+  cursor: pointer;
+}
+
+.wosai-bp-checkbox-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ws-gap-sm);
+  color: var(--ws-text);
+  font-size: var(--ws-text-sm);
+  cursor: pointer;
+  user-select: none;
+}
+
+.wosai-bp-segmented {
+  display: inline-flex;
+  gap: var(--ws-seg-gap);
+  padding: var(--ws-gap-2xs);
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-seg-bg);
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.wosai-bp-segment {
+  min-height: var(--ws-btn-h-xs);
+  padding: var(--ws-btn-padding-sm);
+  border: var(--ws-border-width-thin) solid transparent;
+  border-radius: var(--ws-radius-sm);
+  background: transparent;
+  color: var(--ws-text-secondary);
+  font-family: var(--ws-font-family);
+  font-size: var(--ws-text-sm);
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wosai-bp-segment:hover {
+  color: var(--ws-text);
+  background: var(--ws-surface-raised);
+}
+
+.wosai-bp-segment.is-active {
+  border-color: var(--ws-accent);
+  background: var(--ws-accent-dim);
+  color: var(--ws-accent);
+  font-weight: 600;
+}
+
+.wosai-bp-segment:focus-visible {
+  outline: none;
+  box-shadow: var(--ws-focus-ring);
+}

@@ -1,0 +1,215 @@
+/* 批量文本展示：工具栏 + 卡片列表 + 居中空态。全部使用 WOSAI 令牌。 */
+
+.wosai-tld-panel {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  gap: var(--ws-gap-xs);
+  padding: var(--ws-gap-sm);
+  color: var(--ws-text);
+  font: 400 var(--ws-text-sm)/1.4 var(--ws-font-family);
+}
+
+.wosai-tld-panel *,
+.wosai-tld-panel *::before,
+.wosai-tld-panel *::after {
+  box-sizing: border-box;
+}
+
+/* ── 顶部工具栏：左侧条数徽标，右侧操作按钮 ── */
+.wosai-tld-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--ws-gap-xs);
+  min-width: 0;
+}
+
+.wosai-tld-count {
+  flex: 0 0 auto;
+  margin-right: auto;
+  padding: 0 var(--ws-gap-xs);
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius-full);
+  background: var(--ws-surface-2);
+  color: var(--ws-text-secondary);
+  font-size: var(--ws-text-xs);
+  font-weight: 600;
+  line-height: var(--ws-btn-h-xs);
+  white-space: nowrap;
+}
+
+.wosai-tld-btn,
+.wosai-tld-copy {
+  flex: 0 0 auto;
+  height: var(--ws-btn-h-xs);
+  padding: 0 var(--ws-gap-xs);
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-surface-2);
+  color: var(--ws-text-secondary);
+  font: 600 var(--ws-text-xs)/1 var(--ws-font-family);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color var(--ws-transition),
+    background var(--ws-transition),
+    color var(--ws-transition),
+    opacity var(--ws-transition);
+}
+
+.wosai-tld-btn:hover:not(:disabled),
+.wosai-tld-copy:hover {
+  border-color: var(--ws-accent);
+  background: var(--ws-accent-dim);
+  color: var(--ws-text);
+}
+
+.wosai-tld-btn:active:not(:disabled),
+.wosai-tld-copy:active {
+  border-color: var(--ws-accent);
+  color: var(--ws-accent);
+}
+
+.wosai-tld-copy.is-copied {
+  border-color: var(--ws-accent);
+  background: var(--ws-accent-dim);
+  color: var(--ws-accent);
+}
+
+.wosai-tld-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.wosai-tld-more {
+  flex: 0 0 auto;
+  width: 100%;
+  text-align: center;
+}
+
+/* ── 列表滚动区 ── */
+.wosai-tld-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--ws-gap-xs);
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-right: var(--ws-gap-2xs);
+  scrollbar-width: thin;
+  scrollbar-color: var(--ws-border) transparent;
+}
+
+.wosai-tld-list.is-empty {
+  justify-content: center;
+}
+
+.wosai-tld-empty,
+.wosai-tld-note {
+  border-radius: var(--ws-radius-sm);
+  font-size: var(--ws-text-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.wosai-tld-empty {
+  flex: 0 0 auto;
+  width: 100%;
+  padding: var(--ws-gap-md) var(--ws-gap-sm);
+  border: var(--ws-border-width-thin) dashed var(--ws-border);
+  background: var(--ws-surface-2);
+  color: var(--ws-text-secondary);
+  text-align: center;
+}
+
+.wosai-tld-note {
+  padding: var(--ws-gap-xs) var(--ws-gap-sm);
+  border: var(--ws-border-width-thin) solid var(--ws-warning);
+  background: var(--ws-surface-2);
+  color: var(--ws-warning);
+  text-align: left;
+}
+
+/* ── 单条卡片 ── */
+.wosai-tld-card {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: var(--ws-gap-xs);
+  min-width: 0;
+  padding: var(--ws-gap-xs) var(--ws-gap-sm);
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-surface-2);
+  transition:
+    border-color var(--ws-transition),
+    background var(--ws-transition);
+}
+
+.wosai-tld-card:hover {
+  border-color: var(--ws-border-accent);
+}
+
+.wosai-tld-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ws-gap-2xs);
+  min-width: 0;
+}
+
+.wosai-tld-index {
+  flex: 0 0 auto;
+  padding: 0 var(--ws-gap-2xs);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-accent-dim);
+  color: var(--ws-accent);
+  font-size: var(--ws-text-xs);
+  font-weight: 700;
+  line-height: var(--ws-btn-h-xs);
+}
+
+.wosai-tld-tag {
+  flex: 0 0 auto;
+  padding: 0 var(--ws-gap-2xs);
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius-sm);
+  color: var(--ws-text-secondary);
+  font-size: var(--ws-text-3xs);
+  line-height: var(--ws-btn-h-xs);
+  white-space: nowrap;
+}
+
+.wosai-tld-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ws-text-secondary);
+  font-size: var(--ws-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wosai-tld-copy {
+  margin-left: auto;
+  background: transparent;
+}
+
+.wosai-tld-text {
+  min-width: 0;
+  padding-top: var(--ws-gap-xs);
+  border-top: var(--ws-border-width-thin) solid var(--ws-border);
+  color: var(--ws-text);
+  font-size: var(--ws-text-sm);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}

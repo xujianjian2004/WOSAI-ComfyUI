@@ -1,0 +1,109 @@
+/* 批量保存图片：仿 ComfyUI 原生下拉（◀ 标签 值 ▶）的本地化下拉。 */
+
+.wosai-bs-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ws-gap-xs);
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.wosai-bs-panel *,
+.wosai-bs-panel *::before,
+.wosai-bs-panel *::after {
+  box-sizing: border-box;
+}
+
+.wosai-bs-combo {
+  display: flex;
+  align-items: center;
+  gap: var(--ws-gap-xs);
+  width: 100%;
+  min-width: 0;
+  min-height: var(--ws-btn-h-xs);
+  padding: 0 var(--ws-gap-xs);
+  color: var(--ws-text);
+  font-family: var(--ws-font-family);
+  font-size: var(--ws-text-base);
+  background: var(--ws-surface);
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius-pill);
+  cursor: pointer;
+}
+
+.wosai-bs-combo:hover {
+  border-color: var(--ws-accent);
+}
+
+.wosai-bs-arrow {
+  flex: 0 0 auto;
+  padding: 0;
+  color: var(--ws-text-secondary);
+  font: inherit;
+  line-height: 1;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.wosai-bs-arrow:hover {
+  color: var(--ws-accent);
+}
+
+.wosai-bs-label {
+  flex: 0 0 auto;
+  color: var(--ws-text-secondary);
+  white-space: nowrap;
+}
+
+.wosai-bs-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ws-text);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wosai-bs-menu {
+  position: fixed;
+  z-index: var(--ws-z-popover);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ws-gap-2xs);
+  min-width: var(--ws-ai-menu-min-width);
+  max-height: var(--ws-ai-list-max-h);
+  padding: var(--ws-gap-2xs);
+  overflow-y: auto;
+  color: var(--ws-text);
+  font-family: var(--ws-font-family);
+  font-size: var(--ws-text-base);
+  background: var(--ws-surface-raised);
+  border: var(--ws-border-width-thin) solid var(--ws-border);
+  border-radius: var(--ws-radius);
+  box-shadow: var(--ws-shadow-panel);
+}
+
+.wosai-bs-option {
+  display: block;
+  width: 100%;
+  padding: var(--ws-gap-xs) var(--ws-gap-sm);
+  color: var(--ws-text);
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-radius: var(--ws-radius-sm);
+  cursor: pointer;
+}
+
+.wosai-bs-option:hover {
+  background: var(--ws-accent-dim);
+}
+
+.wosai-bs-option.is-active {
+  color: var(--ws-accent);
+  background: var(--ws-accent-dim);
+}
